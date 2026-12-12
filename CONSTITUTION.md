@@ -78,7 +78,7 @@ No record is ever deleted. A wrong one becomes REJECTED and an outdated one SUPE
 Markdown for people and for consuming agents. Each view stays under 8,000 characters, so an agent can load one whole.
 
 - `views/onderwerpen/<topic>.md`: per period, *Feiten*, *Wat dit betekent voor de bezoeker* (B1 Dutch, jij-vorm) and *Onzeker of tegenstrijdig*. Every bullet ends in claim IDs. A section whose heading names a year states only claims publishable for that year.
-- `views/verzekeraars-<year>.md`: generated from `data/table.jsonl`. An empty cell shows `onbekend` and links its NOT_FOUND claim or open question; a cell whose claim is past its recheck date shows `onbekend (herbevestigen: …)`. These cells are the growth backlog.
+- `views/verzekeraars-<year>.md`: generated from `data/table.jsonl`, with numbered rows; a long table continues in `verzekeraars-<year>-2.md` and so on, each part under the budget. An empty cell shows `onbekend` and links its NOT_FOUND claim or open question; a cell whose claim is past its recheck date shows `onbekend (herbevestigen: …)`. These cells are the growth backlog.
 - `views/niet-beweren.md`: statements the site must not make, each with the IDs that say why.
 - `views/open-vragen.md`: each question with who can settle it. A question only an insurer, the NZa or the owner can answer goes to the owner: the knowledge base contacts no one.
 - `views/kalender.md`: when each kind of source changes, cited to claims like any other fact. Runs plan their rechecks from it.

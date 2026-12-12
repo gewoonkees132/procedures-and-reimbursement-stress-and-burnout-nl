@@ -2,7 +2,7 @@
 
 Ten questions a visitor or the practice really asks. The monthly benchmark in `LOOP.md` has the `reader` answer them from the repository alone and a `checker` grade the answers against fresh research. The questions say "dit jaar", so they never go stale. No answers are stored here: answers live in the claims and views, and scores in `CHANGELOG.md`.
 
-Placeholders: each month, `[verzekeraar]` and `[pakket]` come from one row of `views/verzekeraars-<year>.md`: the row whose number is the month number, counting round when the table has fewer rows. Note the choice in the CHANGELOG line.
+Placeholders: each month, `[verzekeraar]` and `[pakket]` come from one row of `views/verzekeraars-<year>.md`: the row whose number (column *Nr*) is the month number, counting round when the table has fewer rows. Note the choice in the CHANGELOG line.
 
 1. Heb ik dit jaar een verwijzing nodig om fysiotherapie vergoed te krijgen uit mijn aanvullende verzekering bij [verzekeraar]?
 2. Hoeveel behandelingen fysiotherapie vergoedt [pakket] dit jaar, en telt psychosomatische fysiotherapie mee voor dat maximum?

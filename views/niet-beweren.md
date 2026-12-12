@@ -9,7 +9,7 @@ Huidige FAQ (P-011). Geen van de onderzochte voorwaarden 2027 stelt dat als alge
 Huidige FAQ (P-011). Voor de aanvullende verzekering wijzen de voorwaarden 2027 de andere kant op (zie 1). Alleen voor aandoeningen van bijlage 1 in de basisverzekering vragen verzekeraars een verwijzing, verklaring of bewijs van diagnose, bijvoorbeeld CZ (C-0485), DSW (C-0320) en Menzis (C-0089).
 
 ### 3. "Is verwijzing van je huisarts geregeld? Dan dekt de basisverzekering doorgaans de eerste reeks consulten."
-Pagina overspanning vs. burn-out (P-009). Bij aandoeningen van bijlage 1 vallen voor volwassenen juist de eerste 20 behandelingen buiten de basisverzekering (C-0001). Burn-out, overspanning en stress staan niet in bijlage 1, die volledig is gelezen (C-0308).
+Pagina overspanning vs. burn-out (P-009). Bij aandoeningen van bijlage 1 vallen voor volwassenen juist de eerste 20 behandelingen buiten de basisverzekering (C-0001). Burn-out, overspanning en stress zijn in bijlage 1 niet gevonden; de bijlage is helemaal gelezen (C-0308).
 
 ### 4. "De huisarts is het startpunt voor verwijzing en vergoeding richting een psychosomatisch fysiotherapeut."
 Pagina wat is een burn-out (P-010). Je kunt zonder verwijzing naar de fysiotherapeut (C-0029, C-0031), en voor de aanvullende verzekering is een verwijzing in 2027 geen algemene eis (zie 1).
@@ -21,10 +21,10 @@ Homepage (P-008). Waar deze bandbreedte vandaan komt, is niet onderzocht. De max
 Homepage (P-008). Er is geen verplicht eigen risico in de aanvullende verzekering (C-0021). Maar "wordt vergoed" is te stellig: het hangt af van je pakket (a.s.r. ZorgInstap vergoedt geen fysiotherapie, C-0255), van het register van de therapeut (C-0230) en van een contract: zonder contract krijg je soms een deel (Menzis 75% tot een maximum, C-0090) of geen recht op vergoeding (ONVZ, C-0113).
 
 ### 7. "Bij burn-out of stress vergoedt de basisverzekering fysiotherapie."
-Burn-out, overspanning en stress staan niet in bijlage 1 (C-0308). De basisverzekering betaalt fysiotherapie voor volwassenen bij aandoeningen op die lijst, zonder de eerste 20 behandelingen (C-0001), en enkele aparte zorgvormen (C-0002).
+Burn-out, overspanning en stress zijn in bijlage 1 niet gevonden (C-0308). De basisverzekering betaalt fysiotherapie voor volwassenen bij aandoeningen op die lijst, zonder de eerste 20 behandelingen (C-0001), en enkele aparte zorgvormen (C-0002).
 
 ### 8. "Bij burn-out vergoedt de basisverzekering nooit iets."
-Te stellig. Burn-out staat niet in bijlage 1 (C-0308), maar wie ook een aandoening van de lijst heeft, zoals een beroerte (C-0012), kan daarvoor vanaf de 21e behandeling vergoeding krijgen (C-0001). Schrijf wel: de basisverzekering betaalt fysiotherapie bij aandoeningen op een wettelijke lijst, en voor volwassenen niet de eerste 20 behandelingen (C-0001).
+Te stellig. Burn-out is in bijlage 1 niet gevonden (C-0308), maar wie ook een aandoening van de lijst heeft, zoals een beroerte (C-0012), kan daarvoor vanaf de 21e behandeling vergoeding krijgen (C-0001). Schrijf wel: de basisverzekering betaalt fysiotherapie bij aandoeningen op een wettelijke lijst, en voor volwassenen niet de eerste 20 behandelingen (C-0001).
 
 ### 9. "Na een botbreuk of beroerte vergoedt de basisverzekering je fysiotherapie." (zonder voorwaarden)
 Voor 18-plussers vallen de eerste 20 behandelingen erbuiten (C-0001). Fracturen staan op de lijst als ze conservatief worden behandeld, tot maximaal zes maanden daarna (C-0014, C-0015).

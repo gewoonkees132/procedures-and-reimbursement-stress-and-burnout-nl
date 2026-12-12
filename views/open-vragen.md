@@ -2,7 +2,7 @@
 
 Elk ID (OV-xx) is vast en verdwijnt nooit; een beantwoorde vraag blijft staan met antwoord en datum. *Wie* zegt wie de vraag kan beslechten: eerst onderzoek in de documenten; kan alleen een verzekeraar, de NZa of de praktijk antwoorden, dan de eigenaar. De kennisbank neemt met niemand contact op.
 
-Open: OV-07 (video), OV-11, OV-12, OV-13, OV-15, OV-16, OV-17, OV-18, OV-19, OV-20, OV-21.
+Open: OV-07 (video), OV-11, OV-12, OV-13, OV-15, OV-16, OV-17, OV-18, OV-19, OV-20, OV-21, OV-22.
 
 ### OV-01 Fragmenten of volledige tekst?
 Volstaan de zoekmachinefragmenten van het rapport als bewijs, of moeten de kernbronnen volledig worden gelezen? Begin bij S-001, S-017, S-020, S-022, S-035, S-051, S-052, S-061, S-080 en S-093.
@@ -87,3 +87,7 @@ Welke verzekeraars bieden in 2027 nog een restitutiepolis, en wat vergoeden die 
 ### OV-21 Burn-out en aanpassingsstoornissen
 Valt behandeling van burn-out onder de "behandeling van aanpassingsstoornissen" die de Regeling zorgverzekering uit de basis-ggz houdt (C-0327)? Groeit alleen op een trigger (ggz-route).
 - Wie: onderzoek (Zorginstituut, Regeling zorgverzekering, toelichting). Status: open.
+
+### OV-22 Salland en HollandZorg: welke lijst?
+Is de 'Lijst chronische aandoeningen fysiotherapie en oefentherapie' in de voorwaarden 2027 van Salland en HollandZorg bijlage 1 van het Besluit zorgverzekering? Daarvan hangt af wanneer je zonder verwijzing komt (C-0135, C-0474, C-0459, C-0477).
+- Wie: onderzoek (polisvoorwaarden 2027, begripsbepalingen). Status: open.

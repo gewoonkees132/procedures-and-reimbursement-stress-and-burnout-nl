@@ -48,7 +48,7 @@ A topic view may be short or missing when the knowledge base has no facts on it 
 
 ## Reading a view
 
-Topic views are organised per period. Each period has *Feiten* (publishable facts, each bullet ending in claim IDs), *Wat dit betekent voor de bezoeker* (the facts in plain language) and *Onzeker of tegenstrijdig* (claims that are WEAK, conflicting, unchecked or expired, and open questions: never state these as fact). In `views/verzekeraars-<year>.md` a cell that says `onbekend` is unknown, whatever you may remember.
+Topic views are organised per period. Each period has *Feiten* (publishable facts, each bullet ending in claim IDs), *Wat dit betekent voor de bezoeker* (the facts in plain language) and *Onzeker of tegenstrijdig* (claims that are WEAK, conflicting, unchecked or expired, and open questions: never state these as fact). `views/verzekeraars-<year>.md` holds the insurer table; when it is long, its rows continue in `views/verzekeraars-<year>-2.md` and so on, numbered in column *Nr*. A cell that says `onbekend` is unknown, whatever you may remember.
 
 ## Looking things up
 

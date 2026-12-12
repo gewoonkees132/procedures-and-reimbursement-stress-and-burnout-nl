@@ -7,11 +7,11 @@ Heb je een verwijzing, verklaring of bewijs van diagnose nodig om fysiotherapie 
 ### Feiten
 Basisverzekering (vanaf 18 jaar, bij een aandoening op de wettelijke lijst):
 - Zilveren Kruis (Basis Start, Zeker, Exclusief) en ZieZo Basis: vóór de start een bewijs van diagnose van de verwijzer, onder meer huisarts, bedrijfsarts of medisch specialist (C-0240, C-0251).
-- VGZ Basis Keuze: een brief van huisarts, bedrijfsarts, medisch specialist, verpleegkundig specialist of physician assistant waaruit de aandoening blijkt (C-0448); het wijzigingsoverzicht (ook Ruime en Eigen Keuze) noemt dit een bewijs van diagnose (C-0451).
+- VGZ Basis Keuze: een brief van onder meer huisarts, bedrijfsarts of medisch specialist waaruit de aandoening blijkt (C-0448); het wijzigingsoverzicht (ook Ruime en Eigen Keuze) noemt dit een bewijs van diagnose (C-0451).
 - CZ (Zorg-op-maatpolis, Zorgvariatiepolis) en CZ direct: een verwijzing, onder meer van de huisarts (C-0485, C-0489, C-0527, C-0077). Bij een zorgverlener zonder contract ook toestemming (C-0486, C-0490, C-0528), volgens de CZ-pagina vooraf (C-0531).
 - Menzis Basis: geen verwijzing, wel een bewijs van diagnosestelling met minimaal de naam van de patiënt en de diagnosesteller (C-0089); volgens de pagina 2027 vastgesteld door een medisch specialist, en dat kan een verwijzing zijn (C-0097).
 - DSW: een schriftelijke verklaring van een arts, medisch specialist, verpleegkundig specialist of physician assistant dat je aandoening op bijlage 1 staat (C-0320).
-- ONVZ Vrije Keuze: een brief van huisarts, bedrijfsarts, medisch specialist, verpleegkundig specialist of physician assistant over een van de genoemde aandoeningen (C-0429).
+- ONVZ Vrije Keuze: een brief van onder meer huisarts, bedrijfsarts of medisch specialist over een van de genoemde aandoeningen (C-0429).
 - a.s.r. Basisverzekering Eigen Keuze: een verklaring van huisarts, bedrijfsarts of medisch specialist (C-0272); bij een therapeut zonder contract voor behandeling aan huis of in een instelling een verklaring van de medische noodzaak (C-0126).
 - Zorg en Zekerheid (Zorg Zeker Polis): bij bijlage 1 en enkele andere indicaties een schriftelijke verwijzing van de behandelend arts, verpleegkundig specialist of physician assistant, of een bewijs van diagnose (C-0356, C-0127).
 - Salland en HollandZorg: een verwijzing, onder meer van huisarts, medisch specialist of bedrijfsarts, bij een aandoening op de Lijst chronische aandoeningen (C-0459, C-0477). Salland: zonder contract een kopie van de verwijzing bij de eerste rekening (C-0460).
@@ -43,7 +43,8 @@ Ga je naar een therapeut zonder contract, kijk dan of je verzekeraar vooraf toes
 - De CZ-pagina noemt toestemming en een verwijzing bij een therapeut zonder contract, zonder onderscheid tussen basis en aanvullend; de aanvullende voorwaarden noemen bij fysiotherapie geen toestemming (C-0531, C-0495).
 - Menzis: de voorwaarden noemen 'de diagnosesteller', de pagina een medisch specialist. Wie de diagnose mag stellen, weet Menzis (C-0089, C-0097).
 - a.s.r.: alleen de basispolis Eigen Keuze is gelezen, niet de andere basispolissen (C-0272).
-- Ongedateerde pagina's van CZ, Menzis en DSW passen bij de voorwaarden, maar zijn geen bewijs voor 2027 (C-0087, C-0092, C-0093, C-0101).
+- Ongedateerde pagina's van CZ, Menzis en DSW passen bij de voorwaarden, maar bewijzen niets voor 2027 (C-0087, C-0092, C-0093, C-0101).
+- Of de 'Lijst chronische aandoeningen' van Salland en HollandZorg bijlage 1 is, staat niet vast. In bijlage 1 zijn burn-out en stress niet gevonden (C-0308, OV-22).
 
 ## 2026
 

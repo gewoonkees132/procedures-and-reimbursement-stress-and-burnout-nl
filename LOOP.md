@@ -183,7 +183,7 @@ An earlier date is always allowed. When many claims would fall due on the same d
 
 In the first run of each calendar month:
 
-1. Fill the placeholders in `BENCHMARK.md` for this month: use the row of `views/verzekeraars-<year>.md` whose number is the month number, counting round when the table has fewer rows. Note the choice.
+1. Fill the placeholders in `BENCHMARK.md` for this month: use the row of the insurer table whose number (column *Nr* of `views/verzekeraars-<year>.md` and its further parts) is the month number, counting round when the table has fewer rows. Note the choice.
 2. Start a `reader`: it answers every question for the current year from the repository alone, citing claim IDs, and says "onbekend" with the open question where there is no publishable answer.
 3. Start a `checker` with the questions and the reader's answers: it researches each question afresh in tier 1-3 sources it fetches itself and grades each answer CORRECT, ONBEKEND-OK (the knowledge base says onbekend and fresh research finds no answer either), MISS (the knowledge base says onbekend but a tier 1-3 source answers it) or WRONG (the answer contradicts fresh research or is not publishable).
 4. Score: CORRECT plus ONBEKEND-OK, out of 10. Write `benchmark RUN_DATE: n/10` with the misses to `CHANGELOG.md`. Every MISS or WRONG becomes a *Pending work* item (trigger 8).

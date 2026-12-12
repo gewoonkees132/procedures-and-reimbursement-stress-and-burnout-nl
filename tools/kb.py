@@ -924,10 +924,41 @@ def md_cell(text):
     return text.replace("|", "\\|").replace("\n", " ").strip()
 
 
-def render_table(year, rows, claims, on):
-    lines = [
-        f"# Verzekeraars en pakketten {year}",
-        "",
+def table_page_path(year, n):
+    return VIEWS / (f"verzekeraars-{year}.md" if n == 1 else f"verzekeraars-{year}-{n}.md")
+
+
+def render_table_row(number, row, claims, on, year):
+    """One table row; returns (line, filled cells, unknown cells)."""
+    label = row["insurer"] + (f" — {row['package']}" if row.get("package") else "")
+    cells = []
+    filled = unknown = 0
+    for key in COLUMN_KEYS:
+        cell = row["cells"].get(key) or {}
+        refs = [r for r in (cell.get("claims") or []) if r in claims]
+        if refs and all(is_publishable(claims[r][2], on, year) for r in refs):
+            cells.append(f"{md_cell(cell.get('text') or '')} ({', '.join(refs)})")
+            filled += 1
+        else:
+            unk = cell.get("unknown")
+            stale = [r for r in refs if is_expired_only(claims[r][2], on, year)]
+            if stale and all(is_publishable(claims[r][2], on, year) or r in stale for r in refs):
+                cells.append(f"onbekend (herbevestigen: {', '.join(stale)})")
+            elif unk and unk.startswith("OV-"):
+                cells.append(f"onbekend ([{unk}](open-vragen.md))")
+            elif unk:
+                cells.append(f"onbekend ({unk})")
+            else:
+                cells.append("onbekend")
+            unknown += 1
+    return f"| {number} | {md_cell(label)} | " + " | ".join(cells) + " |", filled, unknown
+
+
+def render_table_pages(year, rows, claims, on, existing_pages=1):
+    """The insurer table of a year as pages, each within VIEW_BUDGET: verzekeraars-<year>.md, then
+    verzekeraars-<year>-2.md and so on. Rows are numbered across pages (column Nr). A page file that
+    exists but is no longer needed gets a short notice, so no generated file goes stale."""
+    intro = [
         "Gegenereerd door `python3 tools/kb.py build` uit `data/table.jsonl` en de claims. Niet met de hand "
         "bewerken.",
         "",
@@ -935,35 +966,45 @@ def render_table(year, rows, claims, on):
         f"geldig voor {year} en niet over de recheckdatum. Anders staat er `onbekend`, met de NOT_FOUND-claim of "
         "de open vraag (OV) die het gat beschrijft, of met `herbevestigen` en de claim die opnieuw gecontroleerd "
         "moet worden. Die cellen zijn de werkvoorraad.",
-        "",
-        "| Verzekeraar / pakket | " + " | ".join(h for _, h in COLUMNS) + " |",
-        "|" + "---|" * (len(COLUMNS) + 1),
     ]
-    filled = unknown = 0
-    for row in rows:
-        label = row["insurer"] + (f" — {row['package']}" if row.get("package") else "")
-        cells = []
-        for key in COLUMN_KEYS:
-            cell = row["cells"].get(key) or {}
-            refs = [r for r in (cell.get("claims") or []) if r in claims]
-            if refs and all(is_publishable(claims[r][2], on, year) for r in refs):
-                cells.append(f"{md_cell(cell.get('text') or '')} ({', '.join(refs)})")
-                filled += 1
-            else:
-                unk = cell.get("unknown")
-                stale = [r for r in refs if is_expired_only(claims[r][2], on, year)]
-                if stale and all(is_publishable(claims[r][2], on, year) or r in stale for r in refs):
-                    cells.append(f"onbekend (herbevestigen: {', '.join(stale)})")
-                elif unk and unk.startswith("OV-"):
-                    cells.append(f"onbekend ([{unk}](open-vragen.md))")
-                elif unk:
-                    cells.append(f"onbekend ({unk})")
-                else:
-                    cells.append("onbekend")
-                unknown += 1
-        lines.append(f"| {md_cell(label)} | " + " | ".join(cells) + " |")
-    lines += ["", f"Gevuld: {filled} cellen. Onbekend: {unknown} cellen."]
-    return "\n".join(lines) + "\n"
+    head = ["| Nr | Verzekeraar / pakket | " + " | ".join(h for _, h in COLUMNS) + " |",
+            "|" + "---|" * (len(COLUMNS) + 2)]
+    rendered = [render_table_row(i, row, claims, on, year) for i, row in enumerate(rows, 1)]
+    total_filled = sum(f for _, f, _ in rendered)
+    total_unknown = sum(u for _, _, u in rendered)
+
+    def nav(n, m):
+        if m == 1:
+            return []
+        links = ", ".join(f"[deel {k}]({table_page_path(year, k).name})" for k in range(1, m + 1) if k != n)
+        return ["", f"Deel {n} van {m}. Ook: {links}."]
+
+    def page(n, m, lines_):
+        title = f"# Verzekeraars en pakketten {year}" + (f", deel {n}" if m > 1 else "")
+        filled = sum(f for _, f, _ in lines_)
+        unknown = sum(u for _, _, u in lines_)
+        foot = f"Gevuld: {filled} cellen. Onbekend: {unknown} cellen."
+        if m > 1:
+            foot += f" Hele tabel: {total_filled} gevuld, {total_unknown} onbekend."
+        out = [title, ""] + intro + nav(n, m) + [""] + head + [line for line, _, _ in lines_] + ["", foot]
+        return "\n".join(out) + "\n"
+
+    # greedy split; reserve room for the navigation line of up to 9 pages
+    pages, current = [], []
+    for item in rendered:
+        if current and len(page(9, 9, current + [item])) > VIEW_BUDGET:
+            pages.append(current)
+            current = []
+        current.append(item)
+    pages.append(current)
+    m = len(pages)
+    out = {table_page_path(year, n): page(n, m, lines_) for n, lines_ in enumerate(pages, 1)}
+    for n in range(m + 1, existing_pages + 1):
+        out[table_page_path(year, n)] = (
+            f"# Verzekeraars en pakketten {year}, deel {n}\n\nGegenereerd door `python3 tools/kb.py build`. "
+            f"Deze pagina is leeg: de tabel staat nu in {m} deel{'en' if m > 1 else ''}, vanaf "
+            f"[deel 1]({table_page_path(year, 1).name}).\n")
+    return out
 
 
 def render_export(year, claims, sources, practice, on):
@@ -1001,7 +1042,9 @@ def generated_outputs(on):
     outputs = {}
     for year in years:
         rows = [row for _, row in table if row.get("year") == year and isinstance(row.get("cells"), dict)]
-        outputs[VIEWS / f"verzekeraars-{year}.md"] = render_table(year, rows, claims, on)
+        existing = [int(m.group(1)) for p in VIEWS.glob(f"verzekeraars-{year}-*.md")
+                    if (m := re.fullmatch(rf"verzekeraars-{year}-(\d+)\.md", p.name))]
+        outputs.update(render_table_pages(year, rows, claims, on, max(existing, default=1)))
     # exports: every table year, the current calendar year ("dit jaar"), and every year already exported,
     # so that no export file on disk goes stale
     export_years = set(years) | ({on.year} if claims else set())

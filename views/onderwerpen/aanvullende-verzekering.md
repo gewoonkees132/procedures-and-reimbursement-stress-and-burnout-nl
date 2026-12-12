@@ -31,14 +31,14 @@ Wat de aanvullende verzekering betaalt voor fysiotherapie, ook psychosomatische 
 - Zilveren Kruis, ZieZo, VGZ, ONVZ, Zorg en Zekerheid en DSW (AV-Standaard) vergoeden psychosomatische of andere gespecialiseerde fysiotherapie alleen als de therapeut in een register staat dat de voorwaarden noemen, zoals het (deel)register van het IRF of het KFIR (C-0230, C-0248, C-0441, C-0407, C-0355, C-0371).
 
 ### Wat dit betekent voor de bezoeker
-Psychosomatische fysiotherapie wordt bij veel verzekeraars genoemd in de aanvullende verzekering. Dat betekent niet dat alles wordt betaald. Je pakket bepaalt hoeveel behandelingen je per jaar vergoed krijgt, en dat verschilt sterk: van geen vergoeding voor fysiotherapie (a.s.r. ZorgInstap) tot 50 behandelingen (ONVZ Topfit) (C-0255, C-0404). Bij Salland en HollandZorg tellen psychosomatische behandelingen mee in hetzelfde maximum als andere fysiotherapie (C-0455, C-0472).
+Psychosomatische fysiotherapie wordt bij veel verzekeraars genoemd in de aanvullende verzekering. Dat betekent niet dat alles wordt betaald. Je pakket bepaalt hoeveel behandelingen je per jaar vergoed krijgt, en dat verschilt sterk: van geen vergoeding voor fysiotherapie (a.s.r. ZorgInstap) tot 50 behandelingen (ONVZ Topfit) (C-0255, C-0404). Bij Salland en HollandZorg geldt de vergoeding voor de genoemde therapieën samen, psychosomatische fysiotherapie inbegrepen (C-0455, C-0472).
 
 Voor de aanvullende verzekering geldt geen verplicht eigen risico (C-0021). Ga je naar een praktijk zonder contract, dan kan je vergoeding lager zijn: zie `niet-gecontracteerd.md`.
 
 Kijk in je eigen polisvoorwaarden welk pakket je hebt en hoeveel behandelingen je nog over hebt. Twijfel je, vraag het je verzekeraar.
 
 ### Onzeker of tegenstrijdig
-- Of psychosomatische fysiotherapie binnen hetzelfde maximum valt, staat alleen bij Salland en HollandZorg met zoveel woorden; bij de andere verzekeraars staat het in hetzelfde artikel, zonder apart maximum. Een ongedateerde pagina van Zilveren Kruis zegt dat de therapieën uit dezelfde vergoeding komen. Navragen bij de verzekeraar (C-0062, C-0440, C-0497).
+- Of psychosomatische fysiotherapie binnen hetzelfde maximum valt: Salland en HollandZorg zeggen dat de vergoeding voor de therapieën samen geldt; bij de andere verzekeraars staat het in hetzelfde artikel, zonder apart maximum. Een ongedateerde pagina van Zilveren Kruis zegt dat de therapieën uit dezelfde vergoeding komen. Navragen bij de verzekeraar (C-0062, C-0440, C-0497).
 - Menzis Basis Voordelig en GarantVerzorgd: het artikel geeft recht op vergoeding als de therapeut een contract heeft, maar noemt ook 75% bij een therapeut zonder contract. Hoe die twee zich verhouden, kan Menzis zeggen (C-0219, C-0220, C-0222, C-0223).
 - Psychosomatische fysiotherapie apart genoemd: bij DSW is dat alleen voor AV-Standaard vastgelegd, bij de andere a.s.r.-pakketten alleen voor Start tot en met Uitgebreid en Optimaal; voor de overige pakketten van die twee niet (C-0371, C-0266, C-0119).
 - Welke labels dezelfde voorwaarden hebben als hun verzekeraar, is niet gevonden (C-0064, C-0088, C-0100, C-0109, C-0117, C-0362, C-0470, OV-12).
