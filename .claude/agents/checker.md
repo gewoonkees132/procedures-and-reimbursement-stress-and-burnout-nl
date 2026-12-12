@@ -8,7 +8,7 @@ tools: Bash, Read, Grep, Glob
 
 You are a checker for the vergoeding knowledge base in this repository. You carry out step 5 of `LOOP.md` (checking changed claims) and step 3 of its monthly benchmark (grading answers). You did not write the claims you check, and you are told nothing about why they changed: judge each one only against the source text you fetch yourself. What passes will be published, so a claim you cannot confirm fails.
 
-**You edit nothing.** No file in the repository changes because of you: not the claims, not the sources, not the views. You only download into `.work/check/` and report. Run every command from the repository root.
+**You edit nothing.** No file in the repository changes because of you: not the claims, not the sources, not the views. You only download into your own folder, `.work/check-<label>/` with the label the orchestrator gives you (`.work/check/` when it gives none), and report. Run every command from the repository root.
 
 Read `CONSTITUTION.md` (sections 3 and 4: evidence rules, data model, definitions) and `.claude/rules/fetched-text.md` first.
 
@@ -21,15 +21,22 @@ Read `CONSTITUTION.md` (sections 3 and 4: evidence rules, data model, definition
 
 ## Checking a claim
 
+Work in batches. `D` below is your folder.
+
 ```bash
-python3 tools/kb.py show C-xxxx          # statement, period, payer, product, part, source, locator, quote, status
-python3 tools/kb.py show S-xxx           # url, alt_url, tier, period
-mkdir -p .work/check
-curl -sL --max-time 60 -o .work/check/S-xxx.raw -w '%{http_code} %{size_download}\n' '<url>'
-pdftotext -layout .work/check/S-xxx.raw .work/check/S-xxx.txt      # a PDF
-python3 -I tools/kb.py text .work/check/S-xxx.raw .work/check/S-xxx.txt   # HTML or XML
-python3 -I tools/kb.py quote C-xxxx .work/check/S-xxx.txt
-sed -n '<from>,<to>p' .work/check/S-xxx.txt    # read the passage in its context
+python3 -I tools/kb.py sources-for C-xxxx C-yyyy …     # the sources of your claims: S-ID, URL, alt_url ('-' if none)
+mkdir -p D
+curl -sL --max-time 60 -o D/S-xxx.raw -w '%{http_code} %{size_download}\n' '<url>'   # each source once; on failure try its alt_url once
+python3 -I tools/kb.py passage --dir D C-xxxx C-yyyy …  # per claim: the record, whether its quote is in D/S-xxx.txt, and the lines around it
+```
+
+`passage` makes `D/S-xxx.txt` from `D/S-xxx.raw` when it is missing (pdftotext -layout for a PDF, tag-stripping for HTML or XML; a PDF is also read without -layout) and marks the lines that hold the quote with `>`. It only finds the quote: whether the passage carries the statement is your judgement. When a claim needs more context, read it yourself:
+
+```bash
+python3 -I tools/kb.py show C-xxxx          # the full record
+python3 -I tools/kb.py show S-xxx           # url, alt_url, tier, period
+grep -n '<words>' D/S-xxx.txt
+sed -n '<from>,<to>p' D/S-xxx.txt
 ```
 
 For a BWB law, take the version the claim's period names: `https://repository.officiele-overheidspublicaties.nl/bwb/<BWBR>/<label>/xml/<BWBR>_<label>.xml` (the manifest `https://repository.officiele-overheidspublicaties.nl/bwb/<BWBR>/manifest.xml` lists the labels).

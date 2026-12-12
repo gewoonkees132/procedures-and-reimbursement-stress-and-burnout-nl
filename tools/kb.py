@@ -11,6 +11,12 @@ Commands
                            characters added to views; --ids prints changed claim IDs only; --check
                            fails when the change exceeds one scheduled run's bound
 
+Checkers (read-only; run with `python3 -I`)
+  sources-for ID...        print the sources of these claims: ID, URL, alternative URL ('-')
+  passage --dir DIR ID...  per claim: the record, whether its quote is in DIR/<S-ID>.txt (made from
+                           DIR/<S-ID>.raw when missing; a PDF is read with and without -layout), and the
+                           lines around the passage
+
 Scheduled runs (LOOP.md)
   sweep-plan               print one line per source: ID, kind (doc or bwb), URL, alternative URL ('-')
   sweep-report DIR         compare the downloads DIR/<S-ID>.raw (HTTP status in DIR/<S-ID>.code) with the
@@ -1720,6 +1726,117 @@ def cmd_spread_rechecks(args):
     return 0
 
 
+def cmd_sources_for(args):
+    sources, claims, *_ = load_all(None)
+    seen = []
+    for cid in args.ids:
+        if cid not in claims:
+            print(f"unknown claim {cid}", file=sys.stderr)
+            continue
+        sid = claims[cid][2].get("source")
+        if sid and sid not in seen:
+            seen.append(sid)
+    for sid in seen:
+        s = sources.get(sid, (None, None, {}))[2]
+        print(f"{sid}\t{s.get('url') or '-'}\t{s.get('alt_url') or '-'}")
+    return 0
+
+
+def texts_for(folder, sid):
+    """Text versions of a downloaded source: (name, text) pairs."""
+    out = []
+    txt, raw = folder / f"{sid}.txt", folder / f"{sid}.raw"
+    if not txt.exists() and raw.exists() and raw.stat().st_size:
+        try:
+            raw_to_text(raw, txt)
+        except RuntimeError:
+            pass
+    if txt.exists():
+        out.append((txt.name, txt.read_text(encoding="utf-8", errors="replace")))
+    if raw.exists() and raw.read_bytes()[:5] == b"%PDF-":
+        plain = folder / f"{sid}.plain.txt"
+        if not plain.exists():
+            subprocess.run(["pdftotext", str(raw), str(plain)], capture_output=True)
+        if plain.exists():
+            out.append((plain.name, plain.read_text(encoding="utf-8", errors="replace")))
+    return out
+
+
+def locate_quote(lines, quote):
+    """(first, last) 0-based indexes of the lines that hold the quote, or None."""
+    q = normalise(quote).lower()
+    if not q:
+        return None
+    text = "\n".join(lines)
+    keep = lambda m: m.group(1) + m.group(2) + "\n" * m.group(0).count("\n")
+    for variant in (text, re.sub(r"(\w)-\s*\n\s*(\w+)", keep, text)):
+        joined, starts, pos = [], [], 0
+        for no, line in enumerate(variant.split("\n")):
+            n = normalise(line).lower()
+            if not n:
+                continue
+            starts.append((pos, no))
+            joined.append(n)
+            pos += len(n) + 1
+        at = " ".join(joined).find(q)
+        if at < 0:
+            continue
+        first = max(no for p, no in starts if p <= at)
+        last = max(no for p, no in starts if p < at + len(q))
+        return first, last
+    return None
+
+
+def cmd_passage(args):
+    folder = Path(args.dir)
+    sources, claims, *_ = load_all(None)
+    for cid in args.ids:
+        if cid not in claims:
+            print(f"=== {cid}: unknown claim\n")
+            continue
+        c = claims[cid][2]
+        print(f"=== {cid} [{c.get('status')}/{c.get('evidence')}] period {c.get('period')} | part {c.get('part')} | "
+              f"payer {c.get('payer')} | product {c.get('product')} | topic {c.get('topic')}")
+        print(f"statement: {c.get('statement')}")
+        print(f"locator:   {c.get('locator')}")
+        print(f"quote:     {c.get('quote')}")
+        if c.get("superseded_by"):
+            print(f"superseded_by: {c.get('superseded_by')}")
+        if c.get("conflicts"):
+            print(f"conflicts: {', '.join(c.get('conflicts'))}")
+        for entry in c.get("searched") or []:
+            if isinstance(entry, dict):
+                print(f"searched:  {entry.get('date')} | {entry.get('where')} | {entry.get('query')}")
+        sid = c.get("source")
+        if not sid:
+            print("source:    none\n")
+            continue
+        s = sources.get(sid, (None, None, {}))[2]
+        print(f"source:    {sid} tier {s.get('tier')} period {s.get('period')} | {s.get('title')} | {s.get('url')}")
+        texts = texts_for(folder, sid)
+        if not texts:
+            print(f"text:      not downloaded (expected {folder / (sid + '.raw')})\n")
+            continue
+        if not c.get("quote"):
+            print("text:      claim has no quote\n")
+            continue
+        for name, text in texts:
+            lines = text.splitlines()
+            span = locate_quote(lines, c["quote"])
+            if span is not None:
+                first, last = span
+                print(f"text:      quote FOUND in {name}, lines {first + 1}-{last + 1} (marked >)")
+                lo, hi = max(0, first - args.lines), min(len(lines), last + args.lines + 1)
+                for no in range(lo, hi):
+                    mark = ">" if first <= no <= last else " "
+                    print(f" {mark}{no + 1:6d}  {lines[no]}")
+                break
+        else:
+            print(f"text:      quote NOT FOUND in {', '.join(n for n, _ in texts)}")
+        print()
+    return 0
+
+
 def cmd_show(args):
     sources, claims, _, practice, _, _ = load_all(None)
     for table in (claims, sources, practice):
@@ -1791,6 +1908,14 @@ def main(argv=None):
     p.add_argument("date")
     p.add_argument("--apply", action="store_true")
     p.set_defaults(func=cmd_spread_rechecks)
+    p = sub.add_parser("sources-for")
+    p.add_argument("ids", nargs="+")
+    p.set_defaults(func=cmd_sources_for)
+    p = sub.add_parser("passage")
+    p.add_argument("--dir", required=True)
+    p.add_argument("--lines", type=int, default=8)
+    p.add_argument("ids", nargs="+")
+    p.set_defaults(func=cmd_passage)
     p = sub.add_parser("show")
     p.add_argument("id")
     p.set_defaults(func=cmd_show)
