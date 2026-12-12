@@ -143,6 +143,7 @@ RE_PERIOD = re.compile(r"^(\d{4}|\d{4}-\d{2}-\d{2}/(\d{4}-\d{2}-\d{2})?|undated)
 RE_REF = re.compile(r"(?<![\w-])(C-\d{4}|S-\d{3}|P-\d{3}|OV-\d{2}|G[1-6]-\d{2})(?![\w-])")
 RE_OV_HEADING = re.compile(r"^#{2,4}\s+(OV-\d{2})\b", re.MULTILINE)
 RE_HEADING = re.compile(r"^(#{1,6})\s+(.*\S)\s*$")
+RE_YEAR = re.compile(r"(?<!\d)20\d{2}(?!\d)")
 RE_BULLET = re.compile(r"^\s*[-*]\s+\S")
 RE_ENDS_IN_IDS = re.compile(
     r"[\[(]\s*(?:(?:C-\d{4}|P-\d{3}|OV-\d{2}|S-\d{3})[\s,;]*)+[\])][.;:]?\s*$")
@@ -717,18 +718,24 @@ def validate_view_refs(path, text, known, failures):
 
 def validate_topic_view(path, text, claims, practice, failures, on):
     kind = "other"
+    year = None  # the year a period heading (level 1 or 2) names, e.g. "## 2027"; None for "## Eerdere jaren"
     for no, line in enumerate(text.splitlines(), 1):
         m = RE_HEADING.match(line)
         if m:
+            if len(m.group(1)) <= 2:
+                ym = RE_YEAR.search(m.group(2))
+                year = int(ym.group(0)) if ym else None
             kind = section_kind(m.group(2))
             continue
         ids = RE_REF.findall(line)
         if kind != "onzeker":
             for ref in ids:
-                if ref.startswith("C-") and ref in claims and not is_publishable(claims[ref][2], on):
+                if ref.startswith("C-") and ref in claims and not is_publishable(claims[ref][2], on, year):
                     c = claims[ref][2]
+                    span = f" for {year}" if year else ""
                     failures.append(f"{rel(path)}:{no}: {ref} cited outside 'Onzeker of tegenstrijdig' but not "
-                                    f"publishable ({c.get('status')}, {c.get('evidence')}, recheck {c.get('recheck')})")
+                                    f"publishable{span} ({c.get('status')}, {c.get('evidence')}, period "
+                                    f"{c.get('period')}, recheck {c.get('recheck')})")
                 if ref.startswith("P-") and ref in practice and not practice_usable(practice[ref][2], on):
                     failures.append(f"{rel(path)}:{no}: {ref} cited outside 'Onzeker of tegenstrijdig' but not "
                                     f"OWNER_CONFIRMED and current")
