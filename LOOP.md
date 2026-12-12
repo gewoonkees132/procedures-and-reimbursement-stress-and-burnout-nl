@@ -114,6 +114,8 @@ Give each `checker` only claim IDs and RUN_DATE: nothing about what the research
 - FAIL or UNREACHABLE on a claim that existed at START: `python3 tools/kb.py claims-revert --base START <ID>`.
 - FAIL on a new claim: set `status` REJECTED, with the checker's reason in `note`.
 - UNREACHABLE on a new claim: set `status` WEAK, with the reason in `note`.
+- A NOT_FOUND claim fails when the checker finds the fact. It becomes REJECTED and keeps a source: the one the checker found, with its locator (the validator requires a source on every record except NOT_FOUND). The fact itself becomes a work item.
+- A FAIL whose only fault is the locator (the checker found the same passage elsewhere in the same source, for example on another page): apply the verdict as above, then add a corrected copy with `python3 tools/kb.py claims-add` (same statement, source and quote, the checker's locator, a note naming the claim it replaces) and send that ID to the same checker. If it passes, set the old claim SUPERSEDED by the copy when it existed at START, or add `Vervangen door C-xxxx` to the note of the REJECTED new claim, and point views and table cells to the copy. Copies count toward the bound.
 
 What passes will be published, so a claim the checker cannot confirm fails. Write every verdict, as the checker returned it, to `checks/RUN_DATE.md` (one line per ID, PASS included). Every verdict other than PASS also gets a line in `CHANGELOG.md` and an item in `QUEUE.md`.
 
@@ -125,6 +127,8 @@ Bring the views in line with the claims:
 - A claim cited in a view that is no longer publishable and could not be re-verified: move its bullet into *Onzeker of tegenstrijdig*, or replace it.
 - `views/open-vragen.md`: close a question the run settled (say by which claims; never delete it), and add new ones with the next free OV number.
 - `views/kalender.md`, `views/niet-beweren.md` and `site/` as the work requires.
+
+Under a heading that names a year, a topic view states outside *Onzeker of tegenstrijdig* only claims publishable for that year; a claim for another year goes under that year's own heading. A site proposal that says "in <year>" cites only claims publishable for that year. The validator checks both.
 
 ```bash
 python3 tools/kb.py build
@@ -150,7 +154,7 @@ The researchers already set `verified`, `recheck` and the markers of the sources
 - the score, if the benchmark ran;
 - a closing line: triggers handled, claim records changed, view characters, done or partial.
 
-Update `QUEUE.md`: mark items done with the run date, add new items (failed checks, failed sources, UNSUPPORTED site sentences, questions for the owner), and keep each section ranked with money and rights first.
+Update `QUEUE.md`: mark items done with the run date, add new items (failed checks, failed sources, UNSUPPORTED site sentences, questions for the owner), and keep each section ranked with money and rights first. An item reads `- **Q-xxx** · geld|rechten|procedure|rest · <text>`, with the next free number. A finished item is marked `done RUN_DATE: <what closed it>` and moved under *Done:*, never deleted; the validator refuses a number used twice and, with `--base`, an item that disappeared.
 
 ## 8. Commit and push
 

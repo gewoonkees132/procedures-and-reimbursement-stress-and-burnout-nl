@@ -1,6 +1,6 @@
 # Queue
 
-Work waiting for a scheduled run, and items between the runs and the owner. Each section is ranked: money and rights first, then procedures, then the rest. Item IDs (Q-001 …) are never reused. A finished item is marked `done <date>` with what closed it, never deleted.
+Work waiting for a scheduled run, and items between the runs and the owner. Each section is ranked: money and rights first, then procedures, then the rest. An item reads `- **Q-xxx** · geld|rechten|procedure|rest · <text>`. Item IDs (Q-001 …) are never reused. A finished item is marked `done <date>` with what closed it and moved under *Done:*, never deleted.
 
 ## From the owner
 

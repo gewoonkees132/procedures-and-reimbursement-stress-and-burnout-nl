@@ -52,7 +52,7 @@ A CONFIRMED claim passes only when all of these hold:
 Other statuses:
 
 - WEAK: passes when the quote is in the text and the statement does not go beyond the passage. (It is not published; it must still be true to its source.)
-- NOT_FOUND: search the documents named in `searched`, and the current documents of that payer you can find, for the fact. Passes when you find nothing either; fails when you find it (give the passage).
+- NOT_FOUND: search the documents named in `searched`, and the current documents of that payer you can find, for the fact. Passes when you find nothing either; fails when you find it (give the source URL, the locator and the passage).
 - REJECTED: passes when the source indeed does not carry the statement, or contradicts it.
 - SUPERSEDED: passes when `superseded_by` names a claim that covers the old one.
 
@@ -65,6 +65,8 @@ C-xxxx PASS | <locator>: "<the passage, verbatim, at most 50 words>"
 C-xxxx FAIL | <why: quote not in text / goes beyond passage (how) / wrong period / wrong part of policy / tier 4 / …>
 C-xxxx UNREACHABLE | <URL> HTTP <code> (alt_url tried: <URL or none>)
 ```
+
+When the passage is in the text and carries the statement but the locator places it wrongly (another page, article or heading), say so and give the right place: `C-xxxx FAIL | locator wrong: the passage is at <locator>: "<passage>"`. The orchestrator then adds a corrected copy and sends it back to you.
 
 Then list every `injection:` line, and any source whose text differs from what its record says (title, year, publisher).
 

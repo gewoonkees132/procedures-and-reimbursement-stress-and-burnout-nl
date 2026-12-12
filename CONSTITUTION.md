@@ -62,7 +62,7 @@ Definitions:
 - **CONFIRMED:** the quote is in the source's full text as fetched on `verified`; the passage carries the statement as written, conditions included; and the source is dated for the period.
 - **WEAK:** found, but undated, truncated, or only partly carrying the statement.
 - **NOT_FOUND:** searched for and not found; `searched` says where.
-- **REJECTED:** the source does not carry the statement or contradicts it. The record is kept so the claim is not added again.
+- **REJECTED:** the source does not carry the statement or contradicts it. The record is kept so the claim is not added again. It keeps a source: a rejected NOT_FOUND names the source and locator that carry the fact after all.
 - **SUPERSEDED:** replaced by a correction (`superseded_by`), or an open-ended period closed by a later change.
 - A claim whose period lies in the past keeps its status. It is history, and questions about last year's bills still need it.
 - **Publishable:** CONFIRMED, with evidence full_text or owner, a period covering the year asked, and a recheck date not yet passed. Only publishable claims are stated as fact outside an *Onzeker of tegenstrijdig* section.
@@ -71,18 +71,18 @@ Definitions:
 
 `data/table.jsonl` maps the insurer table: one row per insurer or package per year, with a cell per column (`text`, `claims`, `unknown`). `kb.py build` renders it.
 
-No record is ever deleted. A wrong one becomes REJECTED and an outdated one SUPERSEDED, so history and IDs stay stable. IDs are never reused. `legacy` never changes. The open questions in `views/open-vragen.md` keep their OV numbers the same way.
+No record is ever deleted. A wrong one becomes REJECTED and an outdated one SUPERSEDED, so history and IDs stay stable. IDs are never reused. `legacy` never changes. The open questions in `views/open-vragen.md` keep their OV numbers the same way, and the items in `QUEUE.md` their Q numbers: a finished item is marked done, never removed.
 
 ## 5. Views
 
 Markdown for people and for consuming agents. Each view stays under 8,000 characters, so an agent can load one whole.
 
-- `views/onderwerpen/<topic>.md`: per period, *Feiten*, *Wat dit betekent voor de bezoeker* (B1 Dutch, jij-vorm) and *Onzeker of tegenstrijdig*. Every bullet ends in claim IDs.
+- `views/onderwerpen/<topic>.md`: per period, *Feiten*, *Wat dit betekent voor de bezoeker* (B1 Dutch, jij-vorm) and *Onzeker of tegenstrijdig*. Every bullet ends in claim IDs. A section whose heading names a year states only claims publishable for that year.
 - `views/verzekeraars-<year>.md`: generated from `data/table.jsonl`. An empty cell shows `onbekend` and links its NOT_FOUND claim or open question; a cell whose claim is past its recheck date shows `onbekend (herbevestigen: …)`. These cells are the growth backlog.
 - `views/niet-beweren.md`: statements the site must not make, each with the IDs that say why.
 - `views/open-vragen.md`: each question with who can settle it. A question only an insurer, the NZa or the owner can answer goes to the owner: the knowledge base contacts no one.
 - `views/kalender.md`: when each kind of source changes, cited to claims like any other fact. Runs plan their rechecks from it.
-- `site/<page>.md`: the audit of a page of the site: every factual sentence quoted, with one verdict (SUPPORTED, OUTDATED, CONTRADICTED, UNSUPPORTED, PRACTICE), the claim IDs, and for any verdict other than SUPPORTED a replacement sentence built only from publishable claims. The site itself is never edited from here.
+- `site/<page>.md`: the audit of a page of the site: every factual sentence quoted, with one verdict (SUPPORTED, OUTDATED, CONTRADICTED, UNSUPPORTED, PRACTICE), the claim IDs, and for any verdict other than SUPPORTED a replacement sentence built only from publishable claims (for the year it names, when it names one). The site itself is never edited from here.
 - `export/publiceerbaar-<year>.json`: generated; publishable claims and current owner facts only.
 
 ## 6. Edit rights

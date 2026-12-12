@@ -82,6 +82,8 @@ EXPORT = ROOT / "export"
 SEED_REPORT = ROOT / "seed" / "vergoeding-research.md"
 OPEN_QUESTIONS = VIEWS / "open-vragen.md"
 KALENDER = VIEWS / "kalender.md"
+QUEUE_FILE = ROOT / "QUEUE.md"
+QUEUE_SECTIONS = ("## From the owner", "## Pending work", "## Proposals for the owner")
 NOT_CLAIM_RULE_VIEWS = {"niet-beweren.md", "open-vragen.md"}  # may cite any status
 
 VIEW_BUDGET = 8000  # characters per view
@@ -142,6 +144,8 @@ RE_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 RE_PERIOD = re.compile(r"^(\d{4}|\d{4}-\d{2}-\d{2}/(\d{4}-\d{2}-\d{2})?|undated)$")
 RE_REF = re.compile(r"(?<![\w-])(C-\d{4}|S-\d{3}|P-\d{3}|OV-\d{2}|G[1-6]-\d{2})(?![\w-])")
 RE_OV_HEADING = re.compile(r"^#{2,4}\s+(OV-\d{2})\b", re.MULTILINE)
+RE_QUEUE_ITEM = re.compile(r"^- \*\*(Q-\d{3})\*\*", re.MULTILINE)
+RE_IN_YEAR = re.compile(r"(?<![\w-])in (20\d{2})(?!\d)", re.IGNORECASE)
 RE_HEADING = re.compile(r"^(#{1,6})\s+(.*\S)\s*$")
 RE_YEAR = re.compile(r"(?<!\d)20\d{2}(?!\d)")
 RE_BULLET = re.compile(r"^\s*[-*]\s+\S")
@@ -786,22 +790,50 @@ def validate_site_audit(path, text, claims, practice, failures, on):
             ids = RE_REF.findall(proposal)
             if not ids and not re.match(r"(?i)schrappen\b", proposal):
                 failures.append(f"{where}: Voorstel cites no claim IDs (or write 'Schrappen ...')")
+            years = set(RE_IN_YEAR.findall(RE_REF.sub(" ", proposal)))
+            year = int(years.pop()) if len(years) == 1 else None
             for r in ids:
                 if r.startswith("C-") and r in claims and not is_publishable(claims[r][2], on):
                     c = claims[r][2]
                     failures.append(f"{where}: Voorstel cites {r}, not publishable ({c.get('status')}, "
                                     f"{c.get('evidence')}, recheck {c.get('recheck')})")
+                elif r.startswith("C-") and r in claims and year and not is_publishable(claims[r][2], on, year):
+                    failures.append(f"{where}: Voorstel says 'in {year}' but cites {r}, not publishable for "
+                                    f"{year} (period {claims[r][2].get('period')})")
                 if r.startswith("P-") and r in practice and not practice_usable(practice[r][2], on):
                     failures.append(f"{where}: Voorstel cites {r}, not OWNER_CONFIRMED")
                 if r.startswith("OV-"):
                     failures.append(f"{where}: Voorstel cites open question {r}")
 
 
+def queue_ids():
+    if not QUEUE_FILE.exists():
+        return set()
+    return set(RE_QUEUE_ITEM.findall(QUEUE_FILE.read_text(encoding="utf-8")))
+
+
+def validate_queue(failures):
+    """QUEUE.md keeps its three sections, and every item ID (Q-001 ...) appears once."""
+    if not QUEUE_FILE.exists():
+        failures.append("QUEUE.md: missing")
+        return
+    text = QUEUE_FILE.read_text(encoding="utf-8")
+    for heading in QUEUE_SECTIONS:
+        if not re.search(r"^" + re.escape(heading) + r"\s*$", text, re.MULTILINE):
+            failures.append(f"QUEUE.md: section '{heading[3:]}' missing")
+    seen = {}
+    for q in RE_QUEUE_ITEM.findall(text):
+        seen[q] = seen.get(q, 0) + 1
+    for q, n in sorted(seen.items()):
+        if n > 1:
+            failures.append(f"QUEUE.md: {q} appears {n} times (an item ID is used once and never reused)")
+
+
 def ids_at_rev(rev):
-    """IDs of sources, claims, practice facts and open questions at a git revision."""
+    """IDs of sources, claims, practice facts, open questions and queue items at a git revision."""
     def git(*args):
         return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True)
-    res = git("ls-tree", "-r", "--name-only", rev, "--", "data", "views/open-vragen.md")
+    res = git("ls-tree", "-r", "--name-only", rev, "--", "data", "views/open-vragen.md", "QUEUE.md")
     if res.returncode != 0:
         raise RuntimeError(res.stderr.strip() or f"cannot read revision {rev}")
     ids = set()
@@ -819,6 +851,8 @@ def ids_at_rev(rev):
                     ids.add(rec["id"])
         elif name.endswith("open-vragen.md"):
             ids.update(RE_OV_HEADING.findall(show.stdout))
+        elif name == "QUEUE.md":
+            ids.update(RE_QUEUE_ITEM.findall(show.stdout))
     return ids
 
 
@@ -839,6 +873,7 @@ def cmd_validate(args):
     read_jsonl(TABLE_FILE, failures)
     ovs = open_question_ids()
     validate_table(table, claims, failures, ovs, on)
+    validate_queue(failures)
 
     # every legacy ID of the seed report exists (once migration has created claim files)
     if has_data and SEED_REPORT.exists():
@@ -869,7 +904,7 @@ def cmd_validate(args):
         except RuntimeError as exc:
             failures.append(f"--base {args.base}: {exc}")
             before = set()
-        now = set(claims) | set(sources) | set(practice) | ovs
+        now = set(claims) | set(sources) | set(practice) | ovs | queue_ids()
         for missing in sorted(before - now):
             failures.append(f"ID {missing} exists at {args.base} but is missing now (records are never deleted)")
 
@@ -967,6 +1002,14 @@ def generated_outputs(on):
     for year in years:
         rows = [row for _, row in table if row.get("year") == year and isinstance(row.get("cells"), dict)]
         outputs[VIEWS / f"verzekeraars-{year}.md"] = render_table(year, rows, claims, on)
+    # exports: every table year, the current calendar year ("dit jaar"), and every year already exported,
+    # so that no export file on disk goes stale
+    export_years = set(years) | ({on.year} if claims else set())
+    for path in EXPORT.glob("publiceerbaar-*.json"):
+        m = re.fullmatch(r"publiceerbaar-(\d{4})\.json", path.name)
+        if m:
+            export_years.add(int(m.group(1)))
+    for year in sorted(export_years):
         outputs[EXPORT / f"publiceerbaar-{year}.json"] = render_export(year, claims, sources, practice, on)
     return outputs
 
