@@ -1,0 +1,1155 @@
+#!/usr/bin/env python3
+"""kb.py: the tool for the vergoeding knowledge base. Python 3 standard library only.
+
+Commands
+  validate [--base REV]    check data, views and generated files; one line per failure; exit 1 on failure
+  build                    regenerate views/verzekeraars-<year>.md and export/publiceerbaar-<year>.json
+  stale [--on DATE]        list claims, sources and practice facts past their recheck date
+  find WORD...             search statements and quotes (all words must match)
+  stats                    count claims by status and evidence
+
+Helpers for researchers and checkers. Run them with `python3 -I` when they read a download.
+  text IN OUT              strip an HTML file, or normalise a pdftotext/XML file, into OUT; print its marker
+  marker FILE              print the marker of a text file (first 12 hex of sha256 of the normalised text)
+  quote ID FILE            look for the quote of claim ID in a text file; print FOUND or NOT FOUND
+  recheck REF DATE         default recheck date for a source (S-xxx), a claim (C-xxxx), 'owner' or 'notfound'
+  assign-ids               replace placeholder IDs (C-NEW-..., P-NEW-...) by the next free IDs
+
+The validator is the gate: a run may make it stricter, only the owner may make it looser.
+"""
+import argparse
+import datetime as dt
+import hashlib
+import html
+import html.parser
+import json
+import re
+import subprocess
+import sys
+import unicodedata
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+DATA = ROOT / "data"
+CLAIMS_DIR = DATA / "claims"
+SOURCES_FILE = DATA / "sources.jsonl"
+PRACTICE_FILE = DATA / "practice.jsonl"
+TABLE_FILE = DATA / "table.jsonl"
+VIEWS = ROOT / "views"
+TOPIC_VIEWS = VIEWS / "onderwerpen"
+SITE = ROOT / "site"
+EXPORT = ROOT / "export"
+SEED_REPORT = ROOT / "seed" / "vergoeding-research.md"
+OPEN_QUESTIONS = VIEWS / "open-vragen.md"
+KALENDER = VIEWS / "kalender.md"
+NOT_CLAIM_RULE_VIEWS = {"niet-beweren.md", "open-vragen.md"}  # may cite any status
+
+VIEW_BUDGET = 8000  # characters per view
+
+TOPICS = (
+    "directe-toegang", "verwijzing", "basisverzekering", "aanvullende-verzekering", "eigen-risico",
+    "niet-gecontracteerd", "therapeut-eisen", "tarieven", "online", "werk", "aov", "gemeentepolis",
+    "belasting", "ggz-route", "coaching", "bezwaar", "overstappen", "kalender",
+)
+STATUSES = ("CONFIRMED", "WEAK", "NOT_FOUND", "REJECTED", "SUPERSEDED")
+EVIDENCE = ("full_text", "snippet", "owner")
+PARTS = ("basis", "aanvullend", "none")
+FETCH = ("ok", "blocked", "failed")
+PRACTICE_STATUSES = ("OWNER_CONFIRMED", "TO_CONFIRM")
+VERDICTS = ("SUPPORTED", "OUTDATED", "CONTRADICTED", "UNSUPPORTED", "PRACTICE")
+
+SOURCE_FIELDS = ("id", "title", "publisher", "tier", "url", "alt_url", "period", "fetched", "fetch",
+                 "marker", "note")
+CLAIM_FIELDS = ("id", "legacy", "statement", "topic", "payer", "product", "part", "period", "source",
+                "locator", "quote", "status", "evidence", "verified", "recheck", "conflicts",
+                "superseded_by", "searched", "note")
+PRACTICE_FIELDS = ("id", "legacy", "fact", "topic", "period", "status", "confirmed", "recheck", "lead",
+                   "lead_source", "note")
+TABLE_FIELDS = ("year", "row", "insurer", "package", "cells")
+CELL_FIELDS = ("text", "claims", "unknown")
+SEARCH_FIELDS = ("date", "where", "query")
+
+COLUMNS = (
+    ("referral_supplementary", "verwijzing (aanvullend)"),
+    ("referral_basic", "verwijzing of indicatie (basis)"),
+    ("max_sessions", "maximum behandelingen"),
+    ("psychosomatic_named", "psychosomatische fysiotherapie genoemd"),
+    ("therapist_requirements", "eisen therapeut"),
+    ("non_contracted", "vergoeding niet-gecontracteerd"),
+    ("online", "online"),
+    ("labels", "labels met dezelfde voorwaarden"),
+)
+COLUMN_KEYS = tuple(k for k, _ in COLUMNS)
+
+# Absolute or hedging words a statement may only use when its quote uses them too.
+ABSOLUTE_WORDS = (
+    ("altijd", r"altijd"), ("nooit", r"nooit"), ("alle", r"alle"), ("elke", r"elke"),
+    ("iedere", r"iedere?"), ("geen enkele", r"geen\s+enkele?"), ("meestal", r"meestal"),
+    ("doorgaans", r"doorgaans"), ("vrijwel", r"vrijwel"), ("standaard", r"standaard"),
+    ("volledig", r"volledige?"), ("gegarandeerd", r"gegarandeerde?"),
+)
+ABSOLUTE_RES = [(w, re.compile(r"(?<![\w-])" + p + r"(?![\w-])", re.IGNORECASE)) for w, p in ABSOLUTE_WORDS]
+
+RE_CLAIM_ID = re.compile(r"^C-\d{4}$")
+RE_SOURCE_ID = re.compile(r"^S-\d{3}$")
+RE_PRACTICE_ID = re.compile(r"^P-\d{3}$")
+RE_LEGACY = re.compile(r"^G[1-6]-\d{2}$")
+RE_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+RE_PERIOD = re.compile(r"^(\d{4}|\d{4}-\d{2}-\d{2}/(\d{4}-\d{2}-\d{2})?|undated)$")
+RE_REF = re.compile(r"(?<![\w-])(C-\d{4}|S-\d{3}|P-\d{3}|OV-\d{2}|G[1-6]-\d{2})(?![\w-])")
+RE_OV_HEADING = re.compile(r"^#{2,4}\s+(OV-\d{2})\b", re.MULTILINE)
+RE_HEADING = re.compile(r"^(#{1,6})\s+(.*\S)\s*$")
+RE_BULLET = re.compile(r"^\s*[-*]\s+\S")
+RE_ENDS_IN_IDS = re.compile(
+    r"[\[(]\s*(?:(?:C-\d{4}|P-\d{3}|OV-\d{2}|S-\d{3})[\s,;]*)+[\])][.;:]?\s*$")
+
+
+# ----------------------------------------------------------------------------- helpers
+
+def today():
+    return dt.date.today()
+
+
+def parse_date(value):
+    try:
+        return dt.date.fromisoformat(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def period_bounds(period):
+    """Return (start, end) dates for a period string; end None = open; None for undated/invalid."""
+    if not isinstance(period, str) or not RE_PERIOD.match(period) or period == "undated":
+        return None
+    if re.fullmatch(r"\d{4}", period):
+        y = int(period)
+        return dt.date(y, 1, 1), dt.date(y, 12, 31)
+    start_s, end_s = period.split("/")
+    start = parse_date(start_s)
+    end = parse_date(end_s) if end_s else None
+    if start is None or (end_s and end is None):
+        return None
+    if end is not None and end < start:
+        return None
+    return start, end
+
+
+def period_within(inner, outer):
+    """True if period `inner` lies entirely inside period `outer`."""
+    a, b = period_bounds(inner), period_bounds(outer)
+    if a is None or b is None:
+        return False
+    if a[0] < b[0]:
+        return False
+    if b[1] is None:
+        return True
+    return a[1] is not None and a[1] <= b[1]
+
+
+def period_covers_year(period, year):
+    b = period_bounds(period)
+    if b is None:
+        return False
+    ys, ye = dt.date(year, 1, 1), dt.date(year, 12, 31)
+    return b[0] <= ye and (b[1] is None or b[1] >= ys)
+
+
+def read_jsonl(path, failures=None):
+    """Read a JSONL file; return list of (line_no, record). Report unparseable lines to failures."""
+    out = []
+    if not path.exists():
+        return out
+    for no, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip():
+            if failures is not None:
+                failures.append(f"{rel(path)}:{no}: empty line")
+            continue
+        try:
+            rec = json.loads(line)
+        except json.JSONDecodeError as exc:
+            if failures is not None:
+                failures.append(f"{rel(path)}:{no}: unparseable line ({exc.msg})")
+            continue
+        if not isinstance(rec, dict):
+            if failures is not None:
+                failures.append(f"{rel(path)}:{no}: line is not a JSON object")
+            continue
+        out.append((no, rec))
+    return out
+
+
+def write_jsonl(path, records):
+    text = "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records)
+    path.write_text(text, encoding="utf-8")
+
+
+def rel(path):
+    try:
+        return str(Path(path).resolve().relative_to(ROOT))
+    except ValueError:
+        return str(path)
+
+
+def claim_files():
+    return sorted(CLAIMS_DIR.glob("*.jsonl"))
+
+
+def load_all(failures=None):
+    sources = {}
+    for no, rec in read_jsonl(SOURCES_FILE, failures):
+        sources.setdefault(rec.get("id"), (SOURCES_FILE, no, rec))
+    claims = {}
+    claim_list = []
+    for path in claim_files():
+        for no, rec in read_jsonl(path, failures):
+            claim_list.append((path, no, rec))
+            claims.setdefault(rec.get("id"), (path, no, rec))
+    practice = {}
+    practice_list = []
+    for no, rec in read_jsonl(PRACTICE_FILE, failures):
+        practice_list.append((PRACTICE_FILE, no, rec))
+        practice.setdefault(rec.get("id"), (PRACTICE_FILE, no, rec))
+    table = read_jsonl(TABLE_FILE, failures)
+    return sources, claims, claim_list, practice, practice_list, table
+
+
+def open_question_ids():
+    if not OPEN_QUESTIONS.exists():
+        return set()
+    return set(RE_OV_HEADING.findall(OPEN_QUESTIONS.read_text(encoding="utf-8")))
+
+
+def is_publishable(claim, on=None, year=None):
+    on = on or today()
+    if claim.get("status") != "CONFIRMED" or claim.get("evidence") not in ("full_text", "owner"):
+        return False
+    rc = parse_date(claim.get("recheck"))
+    if rc is None or rc < on:
+        return False
+    if year is not None and not period_covers_year(claim.get("period"), year):
+        return False
+    return True
+
+
+def practice_usable(rec, on=None):
+    on = on or today()
+    rc = parse_date(rec.get("recheck"))
+    return rec.get("status") == "OWNER_CONFIRMED" and rc is not None and rc >= on
+
+
+def is_law_url(url):
+    return isinstance(url, str) and ("repository.officiele-overheidspublicaties.nl/bwb" in url
+                                     or "wetten.overheid.nl" in url)
+
+
+def default_recheck(kind, verified, tier=None, url=None):
+    """Default recheck intervals from LOOP.md."""
+    if kind == "notfound":
+        days = 30
+    elif kind == "owner":
+        days = 180
+    elif is_law_url(url):
+        days = 365  # backstop; a new BWB version label triggers a recheck earlier
+    elif tier == 1:
+        days = 90
+    elif tier == 2:
+        days = 30 if verified.month in (10, 11, 12, 1) else 90
+    elif tier == 3:
+        is_doc = isinstance(url, str) and re.search(r"\.pdf($|[?#])", url, re.IGNORECASE)
+        days = 90 if is_doc else 30
+    else:
+        days = 30
+    return verified + dt.timedelta(days=days)
+
+
+# ----------------------------------------------------------------------------- text helpers
+
+class _Stripper(html.parser.HTMLParser):
+    SKIP = {"script", "style", "noscript", "svg", "template", "head", "iframe", "object", "canvas"}
+    BLOCK = {"p", "div", "br", "li", "ul", "ol", "h1", "h2", "h3", "h4", "h5", "h6", "tr", "table",
+             "section", "article", "header", "footer", "nav", "aside", "main", "blockquote", "dd",
+             "dt", "dl", "pre", "hr", "td", "th", "figcaption", "form", "details", "summary",
+             "caption", "thead", "tbody", "label", "button", "option"}
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.out = []
+        self.skip = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag in self.SKIP:
+            self.skip.append(tag)
+        elif tag in self.BLOCK and not self.skip:
+            self.out.append("\n")
+
+    def handle_endtag(self, tag):
+        if self.skip and tag == self.skip[-1]:
+            self.skip.pop()
+        elif tag in self.BLOCK and not self.skip:
+            self.out.append("\n")
+
+    def handle_startendtag(self, tag, attrs):
+        if tag in self.BLOCK and not self.skip:
+            self.out.append("\n")
+
+    def handle_data(self, data):
+        if not self.skip:
+            self.out.append(data)
+
+
+def html_to_text(raw):
+    parser = _Stripper()
+    parser.feed(raw)
+    parser.close()
+    text = "".join(parser.out)
+    return tidy_lines(text)
+
+
+def xml_to_text(raw):
+    text = re.sub(r"<[^>]+>", "\n", raw)
+    return tidy_lines(html.unescape(text))
+
+
+def tidy_lines(text):
+    text = text.replace("\r\n", "\n").replace("\r", "\n").replace("\u00a0", " ").replace("\u00ad", "")
+    lines = [re.sub(r"[ \t\f\v]+", " ", ln).strip() for ln in text.split("\n")]
+    out, blank = [], False
+    for ln in lines:
+        if ln:
+            out.append(ln)
+            blank = False
+        elif not blank and out:
+            out.append("")
+            blank = True
+    return "\n".join(out).strip() + "\n"
+
+
+def normalise(text):
+    """Normalisation used for markers and quote matching."""
+    text = unicodedata.normalize("NFKC", text)
+    text = text.replace("\u00ad", "")
+    for a, b in (("\u2018", "'"), ("\u2019", "'"), ("\u201c", '"'), ("\u201d", '"'), ("\u201e", '"'),
+                 ("\u2013", "-"), ("\u2014", "-"), ("\u2212", "-"), ("\u2022", " "), ("\u00a0", " ")):
+        text = text.replace(a, b)
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def marker_of(text):
+    return hashlib.sha256(normalise(text).encode("utf-8")).hexdigest()[:12]
+
+
+# ----------------------------------------------------------------------------- validate
+
+def check_fields(rec, fields, where, failures):
+    keys = set(rec)
+    for f in fields:
+        if f not in keys:
+            failures.append(f"{where}: missing field '{f}'")
+    for k in keys - set(fields):
+        failures.append(f"{where}: unknown field '{k}'")
+
+
+def is_str(v):
+    return isinstance(v, str) and v.strip() != ""
+
+
+def opt_str(v):
+    return v is None or is_str(v)
+
+
+def statement_without_names(statement, *names):
+    s = statement
+    for name in names:
+        if is_str(name):
+            s = re.sub(re.escape(name), " ", s, flags=re.IGNORECASE)
+    return s
+
+
+def validate_sources(sources_rows, failures):
+    seen = set()
+    for no, s in sources_rows:
+        where = f"data/sources.jsonl:{no} {s.get('id')}"
+        check_fields(s, SOURCE_FIELDS, where, failures)
+        sid = s.get("id")
+        if not isinstance(sid, str) or not RE_SOURCE_ID.match(sid):
+            failures.append(f"{where}: invalid id")
+        elif sid in seen:
+            failures.append(f"{where}: duplicate id")
+        seen.add(sid)
+        for f in ("title", "publisher", "url"):
+            if not is_str(s.get(f)):
+                failures.append(f"{where}: invalid {f}")
+        if is_str(s.get("url")) and not s["url"].startswith(("http://", "https://")):
+            failures.append(f"{where}: url is not http(s)")
+        if s.get("tier") not in (1, 2, 3, 4):
+            failures.append(f"{where}: tier must be 1, 2, 3 or 4")
+        if not (s.get("alt_url") is None or (is_str(s.get("alt_url")) and s["alt_url"].startswith("http"))):
+            failures.append(f"{where}: invalid alt_url")
+        if not (isinstance(s.get("period"), str) and RE_PERIOD.match(s["period"])
+                and (s["period"] == "undated" or period_bounds(s["period"]))):
+            failures.append(f"{where}: invalid period '{s.get('period')}'")
+        fd = s.get("fetched")
+        if fd is not None and (parse_date(fd) is None or parse_date(fd) > today()):
+            failures.append(f"{where}: invalid fetched date '{fd}'")
+        if s.get("fetch") not in FETCH and s.get("fetch") is not None:
+            failures.append(f"{where}: fetch must be ok, blocked or failed")
+        if s.get("fetch") is not None and fd is None:
+            failures.append(f"{where}: fetch status without fetched date")
+        mk = s.get("marker")
+        if mk is not None:
+            if is_law_url(s.get("url")):
+                if not (isinstance(mk, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}_\d+", mk)):
+                    failures.append(f"{where}: BWB marker must be a version label like 2026-07-01_0")
+            elif not (isinstance(mk, str) and re.fullmatch(r"[0-9a-f]{12}", mk)):
+                failures.append(f"{where}: marker must be 12 hex characters")
+        if s.get("fetch") == "ok" and mk is None:
+            failures.append(f"{where}: fetch ok without marker")
+        if not opt_str(s.get("note")):
+            failures.append(f"{where}: invalid note")
+
+
+def validate_claims(claim_list, sources, failures):
+    seen, legacy_seen = {}, {}
+    ids = {rec.get("id") for _, _, rec in claim_list}
+    t = today()
+    for path, no, c in claim_list:
+        cid = c.get("id")
+        where = f"{rel(path)}:{no} {cid}"
+        check_fields(c, CLAIM_FIELDS, where, failures)
+        if not isinstance(cid, str) or not RE_CLAIM_ID.match(cid):
+            failures.append(f"{where}: invalid id (placeholders need `kb.py assign-ids`)")
+        elif cid in seen:
+            failures.append(f"{where}: duplicate id (also {seen[cid]})")
+        else:
+            seen[cid] = f"{rel(path)}:{no}"
+        leg = c.get("legacy")
+        if leg is not None:
+            if not (isinstance(leg, str) and RE_LEGACY.match(leg)):
+                failures.append(f"{where}: invalid legacy '{leg}'")
+            elif leg in legacy_seen:
+                failures.append(f"{where}: legacy {leg} also used by {legacy_seen[leg]}")
+            else:
+                legacy_seen[leg] = cid
+        if not is_str(c.get("statement")):
+            failures.append(f"{where}: invalid statement")
+        if c.get("topic") not in TOPICS:
+            failures.append(f"{where}: unknown topic '{c.get('topic')}'")
+        if not is_str(c.get("payer")):
+            failures.append(f"{where}: invalid payer")
+        if not opt_str(c.get("product")):
+            failures.append(f"{where}: invalid product")
+        if c.get("part") not in PARTS:
+            failures.append(f"{where}: part must be basis, aanvullend or none")
+        period = c.get("period")
+        if not (isinstance(period, str) and RE_PERIOD.match(period)
+                and (period == "undated" or period_bounds(period))):
+            failures.append(f"{where}: invalid period '{period}'")
+        status = c.get("status")
+        if status not in STATUSES:
+            failures.append(f"{where}: invalid status '{status}'")
+        if c.get("evidence") not in EVIDENCE:
+            failures.append(f"{where}: invalid evidence '{c.get('evidence')}'")
+        src = c.get("source")
+        if src is None:
+            if status != "NOT_FOUND":
+                failures.append(f"{where}: source missing (only NOT_FOUND may have none)")
+        elif src not in sources:
+            failures.append(f"{where}: unknown source {src}")
+        if not opt_str(c.get("locator")):
+            failures.append(f"{where}: invalid locator")
+        quote = c.get("quote")
+        if not opt_str(quote):
+            failures.append(f"{where}: invalid quote")
+        elif quote is not None and len(quote.split()) > 50:
+            failures.append(f"{where}: quote has {len(quote.split())} words (max 50)")
+        vd, rc = parse_date(c.get("verified")), parse_date(c.get("recheck"))
+        if c.get("verified") is not None and (vd is None or vd > t):
+            failures.append(f"{where}: invalid verified date '{c.get('verified')}'")
+        if rc is None:
+            failures.append(f"{where}: invalid recheck date '{c.get('recheck')}'")
+        elif vd is not None and rc < vd:
+            failures.append(f"{where}: recheck before verified")
+        conflicts = c.get("conflicts")
+        if not isinstance(conflicts, list) or not all(isinstance(x, str) for x in conflicts):
+            failures.append(f"{where}: conflicts must be a list of claim IDs")
+            conflicts = []
+        for x in conflicts:
+            if x not in ids:
+                failures.append(f"{where}: conflicts names unknown claim {x}")
+            elif x == cid:
+                failures.append(f"{where}: claim conflicts with itself")
+        sb = c.get("superseded_by")
+        if sb is not None and sb not in ids:
+            failures.append(f"{where}: superseded_by names unknown claim {sb}")
+        if status == "SUPERSEDED" and sb is None:
+            failures.append(f"{where}: SUPERSEDED without superseded_by")
+        if sb is not None and status != "SUPERSEDED":
+            failures.append(f"{where}: superseded_by set but status is {status}")
+        searched = c.get("searched")
+        if searched is not None:
+            if not isinstance(searched, list):
+                failures.append(f"{where}: searched must be a list")
+            else:
+                for i, item in enumerate(searched):
+                    if not isinstance(item, dict) or set(item) != set(SEARCH_FIELDS):
+                        failures.append(f"{where}: searched[{i}] needs exactly {', '.join(SEARCH_FIELDS)}")
+                    elif parse_date(item.get("date")) is None or not is_str(item.get("where")) \
+                            or not opt_str(item.get("query")):
+                        failures.append(f"{where}: searched[{i}] has an invalid value")
+        if status == "NOT_FOUND" and not searched:
+            failures.append(f"{where}: NOT_FOUND without searched")
+        if status == "REJECTED" and not is_str(c.get("note")):
+            failures.append(f"{where}: REJECTED without a note saying why")
+        if not opt_str(c.get("note")):
+            failures.append(f"{where}: invalid note")
+        if c.get("evidence") == "full_text":
+            if c.get("verified") is None:
+                failures.append(f"{where}: evidence full_text without verified date")
+            s = sources.get(src)
+            if s and s[2].get("marker") is None:
+                failures.append(f"{where}: evidence full_text but source {src} was never fetched (no marker)")
+        if status == "CONFIRMED":
+            if not is_str(quote):
+                failures.append(f"{where}: CONFIRMED without quote")
+            if not is_str(c.get("locator")):
+                failures.append(f"{where}: CONFIRMED without locator")
+            if period == "undated" or period_bounds(period) is None:
+                failures.append(f"{where}: CONFIRMED without a dated period")
+            if c.get("verified") is None:
+                failures.append(f"{where}: CONFIRMED without verified date")
+            s = sources.get(src)
+            if s:
+                srec = s[2]
+                if srec.get("tier") == 4:
+                    failures.append(f"{where}: CONFIRMED on a tier-4 source {src} (leads are never cited)")
+                if srec.get("period") == "undated":
+                    failures.append(f"{where}: CONFIRMED on undated source {src} (WEAK at most)")
+                elif period_bounds(period) and not period_within(period, srec.get("period")):
+                    failures.append(f"{where}: period {period} is not within source {src} period "
+                                    f"{srec.get('period')} (a source for year N confirms only year N)")
+        # absolute and hedging words
+        if is_str(c.get("statement")):
+            stmt = statement_without_names(c["statement"], c.get("payer"), c.get("product"))
+            q = quote or ""
+            for word, rx in ABSOLUTE_RES:
+                if rx.search(stmt) and not rx.search(q):
+                    failures.append(f"{where}: statement uses '{word}' but its quote does not")
+    # conflicts are recorded on both claims
+    by_id = {rec.get("id"): rec for _, _, rec in claim_list}
+    for path, no, c in claim_list:
+        for x in c.get("conflicts") or []:
+            other = by_id.get(x)
+            if other is not None and c.get("id") not in (other.get("conflicts") or []):
+                failures.append(f"{rel(path)}:{no} {c.get('id')}: conflict with {x} is not recorded on {x}")
+    return legacy_seen
+
+
+def validate_practice(practice_list, sources, failures, legacy_seen):
+    seen = set()
+    for path, no, p in practice_list:
+        pid = p.get("id")
+        where = f"{rel(path)}:{no} {pid}"
+        check_fields(p, PRACTICE_FIELDS, where, failures)
+        if not isinstance(pid, str) or not RE_PRACTICE_ID.match(pid):
+            failures.append(f"{where}: invalid id")
+        elif pid in seen:
+            failures.append(f"{where}: duplicate id")
+        seen.add(pid)
+        leg = p.get("legacy")
+        if leg is not None:
+            if not (isinstance(leg, str) and RE_LEGACY.match(leg)):
+                failures.append(f"{where}: invalid legacy")
+            elif leg in legacy_seen:
+                failures.append(f"{where}: legacy {leg} also used by {legacy_seen[leg]}")
+            else:
+                legacy_seen[leg] = pid
+        if not is_str(p.get("fact")):
+            failures.append(f"{where}: invalid fact")
+        if p.get("topic") is not None and p.get("topic") not in TOPICS:
+            failures.append(f"{where}: unknown topic")
+        per = p.get("period")
+        if not (isinstance(per, str) and RE_PERIOD.match(per) and (per == "undated" or period_bounds(per))):
+            failures.append(f"{where}: invalid period")
+        st = p.get("status")
+        if st not in PRACTICE_STATUSES:
+            failures.append(f"{where}: status must be OWNER_CONFIRMED or TO_CONFIRM")
+        if st == "OWNER_CONFIRMED":
+            if parse_date(p.get("confirmed")) is None:
+                failures.append(f"{where}: OWNER_CONFIRMED without confirmed date")
+            if parse_date(p.get("recheck")) is None:
+                failures.append(f"{where}: OWNER_CONFIRMED without recheck date")
+        else:
+            if p.get("confirmed") is not None:
+                failures.append(f"{where}: TO_CONFIRM with a confirmed date")
+            if p.get("recheck") is not None and parse_date(p.get("recheck")) is None:
+                failures.append(f"{where}: invalid recheck date")
+        if not opt_str(p.get("lead")) or not opt_str(p.get("note")):
+            failures.append(f"{where}: invalid lead or note")
+        ls = p.get("lead_source")
+        if ls is not None and ls not in sources:
+            failures.append(f"{where}: unknown lead_source {ls}")
+
+
+def validate_table(table_rows, claims, failures, ovs, on):
+    for no, row in table_rows:
+        where = f"data/table.jsonl:{no} {row.get('row')}"
+        check_fields(row, TABLE_FIELDS, where, failures)
+        if not isinstance(row.get("year"), int):
+            failures.append(f"{where}: year must be an integer")
+            continue
+        if not is_str(row.get("row")) or not is_str(row.get("insurer")) or not opt_str(row.get("package")):
+            failures.append(f"{where}: invalid row, insurer or package")
+        cells = row.get("cells")
+        if not isinstance(cells, dict):
+            failures.append(f"{where}: cells must be an object")
+            continue
+        for key in COLUMN_KEYS:
+            if key not in cells:
+                failures.append(f"{where}: missing cell '{key}'")
+        for key, cell in cells.items():
+            cw = f"{where} [{key}]"
+            if key not in COLUMN_KEYS:
+                failures.append(f"{cw}: unknown column")
+                continue
+            if not isinstance(cell, dict):
+                failures.append(f"{cw}: cell must be an object")
+                continue
+            check_fields(cell, CELL_FIELDS, cw, failures)
+            refs = cell.get("claims") or []
+            if not isinstance(refs, list):
+                failures.append(f"{cw}: claims must be a list")
+                refs = []
+            for r in refs:
+                if r not in claims:
+                    failures.append(f"{cw}: unknown claim {r}")
+            if refs and not is_str(cell.get("text")):
+                failures.append(f"{cw}: claims without text")
+            unk = cell.get("unknown")
+            if unk is not None:
+                if re.fullmatch(r"OV-\d{2}", str(unk)):
+                    if unk not in ovs:
+                        failures.append(f"{cw}: unknown open question {unk}")
+                elif unk in claims:
+                    if claims[unk][2].get("status") != "NOT_FOUND":
+                        failures.append(f"{cw}: 'unknown' must name a NOT_FOUND claim or an open question")
+                else:
+                    failures.append(f"{cw}: unknown reference {unk}")
+            filled = refs and all(is_publishable(claims[r][2], on, row["year"]) for r in refs if r in claims)
+            if not filled and unk is None:
+                failures.append(f"{cw}: shows 'onbekend' but links no NOT_FOUND claim or open question")
+
+
+def section_kind(heading_text):
+    h = heading_text.lower()
+    if "onzeker" in h:
+        return "onzeker"
+    if "feiten" in h:
+        return "feiten"
+    if "wat dit betekent" in h:
+        return "betekent"
+    return "other"
+
+
+def validate_view_refs(path, text, known, failures):
+    for ref in sorted(set(RE_REF.findall(text))):
+        if ref not in known:
+            failures.append(f"{rel(path)}: cites unknown ID {ref}")
+
+
+def validate_topic_view(path, text, claims, practice, failures, on):
+    kind = "other"
+    for no, line in enumerate(text.splitlines(), 1):
+        m = RE_HEADING.match(line)
+        if m:
+            kind = section_kind(m.group(2))
+            continue
+        ids = RE_REF.findall(line)
+        if kind != "onzeker":
+            for ref in ids:
+                if ref.startswith("C-") and ref in claims and not is_publishable(claims[ref][2], on):
+                    c = claims[ref][2]
+                    failures.append(f"{rel(path)}:{no}: {ref} cited outside 'Onzeker of tegenstrijdig' but not "
+                                    f"publishable ({c.get('status')}, {c.get('evidence')}, recheck {c.get('recheck')})")
+                if ref.startswith("P-") and ref in practice and not practice_usable(practice[ref][2], on):
+                    failures.append(f"{rel(path)}:{no}: {ref} cited outside 'Onzeker of tegenstrijdig' but not "
+                                    f"OWNER_CONFIRMED and current")
+                if ref.startswith("OV-"):
+                    failures.append(f"{rel(path)}:{no}: open question {ref} cited outside 'Onzeker of tegenstrijdig'")
+        if RE_BULLET.match(line) and kind in ("feiten", "onzeker"):
+            if not RE_ENDS_IN_IDS.search(line):
+                failures.append(f"{rel(path)}:{no}: bullet in '{kind}' does not end in claim IDs")
+            elif kind == "feiten" and not re.search(r"(?<![\w-])(C-\d{4}|P-\d{3})(?![\w-])", line):
+                failures.append(f"{rel(path)}:{no}: Feiten bullet without a claim ID")
+
+
+def validate_site_audit(path, text, claims, practice, failures, on):
+    entries = re.split(r"^(?=## )", text, flags=re.MULTILINE)
+    for entry in entries:
+        if not entry.startswith("## "):
+            continue
+        title = entry.splitlines()[0][3:].strip()
+        if not re.match(r"Z-\d{2,3}\b", title):
+            continue  # not an audit entry
+        where = f"{rel(path)} {title.split()[0]}"
+        if not re.search(r"^> ", entry, re.MULTILINE):
+            failures.append(f"{where}: no quoted site sentence")
+        m = re.search(r"^- Oordeel:\s*([A-Z]+)", entry, re.MULTILINE)
+        if not m or m.group(1) not in VERDICTS:
+            failures.append(f"{where}: missing or invalid 'Oordeel'")
+            continue
+        verdict = m.group(1)
+        ob = re.search(r"^- Onderbouwing:(.*)$", entry, re.MULTILINE)
+        support_ids = RE_REF.findall(ob.group(1)) if ob else []
+        if not ob:
+            failures.append(f"{where}: missing 'Onderbouwing'")
+        if verdict == "SUPPORTED":
+            cids = [r for r in support_ids if r.startswith("C-")]
+            if not cids:
+                failures.append(f"{where}: SUPPORTED without claim IDs")
+            for r in cids:
+                if r in claims and not is_publishable(claims[r][2], on):
+                    failures.append(f"{where}: SUPPORTED rests on {r}, which is not publishable")
+        if verdict == "PRACTICE" and not any(r.startswith("P-") for r in support_ids):
+            failures.append(f"{where}: PRACTICE without a practice fact (P-xxx)")
+        vm = re.search(r"^- Voorstel:(.*)$", entry, re.MULTILINE)
+        if verdict != "SUPPORTED":
+            if not vm:
+                failures.append(f"{where}: {verdict} without 'Voorstel'")
+                continue
+            proposal = vm.group(1).strip()
+            ids = RE_REF.findall(proposal)
+            if not ids and not re.match(r"(?i)schrappen\b", proposal):
+                failures.append(f"{where}: Voorstel cites no claim IDs (or write 'Schrappen ...')")
+            for r in ids:
+                if r.startswith("C-") and r in claims and not is_publishable(claims[r][2], on):
+                    c = claims[r][2]
+                    failures.append(f"{where}: Voorstel cites {r}, not publishable ({c.get('status')}, "
+                                    f"{c.get('evidence')}, recheck {c.get('recheck')})")
+                if r.startswith("P-") and r in practice and not practice_usable(practice[r][2], on):
+                    failures.append(f"{where}: Voorstel cites {r}, not OWNER_CONFIRMED")
+                if r.startswith("OV-"):
+                    failures.append(f"{where}: Voorstel cites open question {r}")
+
+
+def ids_at_rev(rev):
+    """IDs of sources, claims, practice facts and open questions at a git revision."""
+    def git(*args):
+        return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True)
+    res = git("ls-tree", "-r", "--name-only", rev, "--", "data", "views/open-vragen.md")
+    if res.returncode != 0:
+        raise RuntimeError(res.stderr.strip() or f"cannot read revision {rev}")
+    ids = set()
+    for name in res.stdout.split():
+        show = git("show", f"{rev}:{name}")
+        if show.returncode != 0:
+            continue
+        if name.endswith(".jsonl") and name != "data/table.jsonl":
+            for line in show.stdout.splitlines():
+                try:
+                    rec = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if isinstance(rec, dict) and isinstance(rec.get("id"), str):
+                    ids.add(rec["id"])
+        elif name.endswith("open-vragen.md"):
+            ids.update(RE_OV_HEADING.findall(show.stdout))
+    return ids
+
+
+def cmd_validate(args):
+    failures = []
+    on = today()
+    sources_rows = read_jsonl(SOURCES_FILE, failures)
+    has_data = bool(claim_files())
+    if has_data and not SOURCES_FILE.exists():
+        failures.append("data/sources.jsonl: missing")
+    sources, claims, claim_list, practice, practice_list, table = load_all(None)
+    validate_sources(sources_rows, failures)
+    for path in claim_files():
+        read_jsonl(path, failures)
+    legacy_seen = validate_claims(claim_list, sources, failures)
+    read_jsonl(PRACTICE_FILE, failures)
+    validate_practice(practice_list, sources, failures, legacy_seen)
+    read_jsonl(TABLE_FILE, failures)
+    ovs = open_question_ids()
+    validate_table(table, claims, failures, ovs, on)
+
+    # every legacy ID of the seed report exists (once migration has created claim files)
+    if has_data and SEED_REPORT.exists():
+        seed_ids = set(re.findall(r"G[1-6]-\d{2}", SEED_REPORT.read_text(encoding="utf-8")))
+        for leg in sorted(seed_ids - set(legacy_seen)):
+            failures.append(f"seed: legacy ID {leg} from the report has no claim or practice record")
+
+    known = set(claims) | set(sources) | set(practice) | ovs | set(legacy_seen)
+    # views and site audits
+    for path in sorted(VIEWS.rglob("*.md")) + sorted(SITE.glob("*.md")):
+        text = path.read_text(encoding="utf-8")
+        validate_view_refs(path, text, known, failures)
+        if path.is_relative_to(VIEWS) and len(text) > VIEW_BUDGET:
+            failures.append(f"{rel(path)}: {len(text)} characters, over the {VIEW_BUDGET} budget")
+        if path.parent == TOPIC_VIEWS or path == KALENDER:
+            validate_topic_view(path, text, claims, practice, failures, on)
+        if path.parent == SITE and path.name != "README.md":
+            validate_site_audit(path, text, claims, practice, failures, on)
+    # generated files
+    for out_path, content in generated_outputs(on).items():
+        if not out_path.exists():
+            failures.append(f"{rel(out_path)}: missing; run `python3 tools/kb.py build`")
+        elif out_path.read_text(encoding="utf-8") != content:
+            failures.append(f"{rel(out_path)}: out of date; run `python3 tools/kb.py build`")
+    if args.base:
+        try:
+            before = ids_at_rev(args.base)
+        except RuntimeError as exc:
+            failures.append(f"--base {args.base}: {exc}")
+            before = set()
+        now = set(claims) | set(sources) | set(practice) | ovs
+        for missing in sorted(before - now):
+            failures.append(f"ID {missing} exists at {args.base} but is missing now (records are never deleted)")
+
+    for f in failures:
+        print(f)
+    if failures:
+        print(f"FAIL: {len(failures)} failure(s)", file=sys.stderr)
+        return 1
+    print(f"OK: {len(sources)} sources, {len(claims)} claims, {len(practice)} practice facts, "
+          f"{len(table)} table rows", file=sys.stderr)
+    return 0
+
+
+# ----------------------------------------------------------------------------- build
+
+def md_cell(text):
+    return text.replace("|", "\\|").replace("\n", " ").strip()
+
+
+def render_table(year, rows, claims, on):
+    lines = [
+        f"# Verzekeraars en pakketten {year}",
+        "",
+        "Gegenereerd door `python3 tools/kb.py build` uit `data/table.jsonl` en de claims. Niet met de hand "
+        "bewerken.",
+        "",
+        f"Een cel toont alleen publiceerbare claims: CONFIRMED, gelezen in de volledige tekst (of van de eigenaar), "
+        f"geldig voor {year} en niet over de recheckdatum. Anders staat er `onbekend`, met de NOT_FOUND-claim of "
+        "de open vraag (OV) die het gat beschrijft. Die cellen zijn de werkvoorraad.",
+        "",
+        "| Verzekeraar / pakket | " + " | ".join(h for _, h in COLUMNS) + " |",
+        "|" + "---|" * (len(COLUMNS) + 1),
+    ]
+    filled = unknown = 0
+    for row in rows:
+        label = row["insurer"] + (f" — {row['package']}" if row.get("package") else "")
+        cells = []
+        for key in COLUMN_KEYS:
+            cell = row["cells"].get(key) or {}
+            refs = [r for r in (cell.get("claims") or []) if r in claims]
+            if refs and all(is_publishable(claims[r][2], on, year) for r in refs):
+                cells.append(f"{md_cell(cell.get('text') or '')} ({', '.join(refs)})")
+                filled += 1
+            else:
+                unk = cell.get("unknown")
+                if unk and unk.startswith("OV-"):
+                    cells.append(f"onbekend ([{unk}](open-vragen.md))")
+                elif unk:
+                    cells.append(f"onbekend ({unk})")
+                else:
+                    cells.append("onbekend")
+                unknown += 1
+        lines.append(f"| {md_cell(label)} | " + " | ".join(cells) + " |")
+    lines += ["", f"Gevuld: {filled} cellen. Onbekend: {unknown} cellen."]
+    return "\n".join(lines) + "\n"
+
+
+def render_export(year, claims, sources, practice, on):
+    out = []
+    for cid in sorted(claims):
+        c = claims[cid][2]
+        if not is_publishable(c, on, year):
+            continue
+        s = sources.get(c.get("source"), (None, None, {}))[2]
+        out.append({
+            "id": cid, "statement": c["statement"], "topic": c["topic"], "payer": c["payer"],
+            "product": c["product"], "part": c["part"], "period": c["period"], "source": c["source"],
+            "source_title": s.get("title"), "source_url": s.get("url"), "locator": c["locator"],
+            "quote": c["quote"], "verified": c["verified"], "recheck": c["recheck"],
+        })
+    prac = []
+    for pid in sorted(practice):
+        p = practice[pid][2]
+        if practice_usable(p, on) and (p.get("period") == "undated" or period_covers_year(p.get("period"), year)):
+            prac.append({k: p[k] for k in ("id", "fact", "topic", "period", "confirmed", "recheck")})
+    doc = {
+        "year": year,
+        "generated_by": "python3 tools/kb.py build",
+        "rule": "Alleen publiceerbare claims: status CONFIRMED, evidence full_text of owner, periode valt in het "
+                "jaar, recheckdatum niet verstreken. Praktijkfeiten alleen als OWNER_CONFIRMED en niet verlopen.",
+        "claims": out,
+        "practice": prac,
+    }
+    return json.dumps(doc, ensure_ascii=False, indent=1) + "\n"
+
+
+def generated_outputs(on):
+    sources, claims, _, practice, _, table = load_all(None)
+    years = sorted({row.get("year") for _, row in table if isinstance(row.get("year"), int)})
+    outputs = {}
+    for year in years:
+        rows = [row for _, row in table if row.get("year") == year and isinstance(row.get("cells"), dict)]
+        outputs[VIEWS / f"verzekeraars-{year}.md"] = render_table(year, rows, claims, on)
+        outputs[EXPORT / f"publiceerbaar-{year}.json"] = render_export(year, claims, sources, practice, on)
+    return outputs
+
+
+def cmd_build(args):
+    on = today()
+    outputs = generated_outputs(on)
+    for path, content in outputs.items():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        old = path.read_text(encoding="utf-8") if path.exists() else None
+        if old != content:
+            path.write_text(content, encoding="utf-8")
+            print(f"wrote {rel(path)}")
+        else:
+            print(f"unchanged {rel(path)}")
+    if not outputs:
+        print("no table rows in data/table.jsonl: nothing to build")
+    return 0
+
+
+# ----------------------------------------------------------------------------- stale, find, stats
+
+def cmd_stale(args):
+    on = parse_date(args.on) if args.on else today()
+    if on is None:
+        print("invalid --on date", file=sys.stderr)
+        return 2
+    sources, claims, claim_list, practice, practice_list, _ = load_all(None)
+    print(f"# Stale on {on.isoformat()}")
+    print("\n## Claims past recheck (not NOT_FOUND)")
+    n = 0
+    for path, _, c in sorted(claim_list, key=lambda x: (x[2].get("recheck") or "", x[2].get("id") or "")):
+        rc = parse_date(c.get("recheck"))
+        if c.get("status") in ("NOT_FOUND", "SUPERSEDED", "REJECTED"):
+            continue
+        if rc is None or rc < on:
+            n += 1
+            print(f"{c.get('id')}\t{c.get('status')}/{c.get('evidence')}\trecheck {c.get('recheck')}\t"
+                  f"{c.get('source')}\t{rel(path)}")
+    print(f"({n})")
+    print("\n## NOT_FOUND records due again")
+    n = 0
+    for path, _, c in claim_list:
+        rc = parse_date(c.get("recheck"))
+        if c.get("status") == "NOT_FOUND" and (rc is None or rc <= on):
+            n += 1
+            print(f"{c.get('id')}\trecheck {c.get('recheck')}\t{c.get('topic')}\t{c.get('payer')}\t{rel(path)}")
+    print(f"({n})")
+    print("\n## Sources past their default recheck interval (by fetched date)")
+    n = 0
+    for sid in sorted(sources):
+        s = sources[sid][2]
+        fd = parse_date(s.get("fetched"))
+        due = default_recheck("source", fd, s.get("tier"), s.get("url")) if fd else None
+        if s.get("fetch") != "ok" or due is None or due < on:
+            n += 1
+            print(f"{sid}\tfetch {s.get('fetch')}\tfetched {s.get('fetched')}\tdue {due}\t{s.get('url')}")
+    print(f"({n})")
+    print("\n## Practice facts to confirm or past recheck")
+    n = 0
+    for _, _, p in practice_list:
+        rc = parse_date(p.get("recheck"))
+        if p.get("status") != "OWNER_CONFIRMED" or rc is None or rc < on:
+            n += 1
+            print(f"{p.get('id')}\t{p.get('status')}\trecheck {p.get('recheck')}\t{p.get('fact')[:90]}")
+    print(f"({n})")
+    return 0
+
+
+def cmd_find(args):
+    words = [w.lower() for w in args.words]
+    _, _, claim_list, _, practice_list, _ = load_all(None)
+    hits = 0
+    for path, _, c in claim_list:
+        hay = " ".join(str(c.get(k) or "") for k in ("statement", "quote", "payer", "product", "legacy")).lower()
+        if all(w in hay for w in words):
+            hits += 1
+            print(f"{c.get('id')} [{c.get('status')}/{c.get('evidence')}] {c.get('payer')} | {c.get('period')} | "
+                  f"{c.get('statement')}")
+    for _, _, p in practice_list:
+        hay = " ".join(str(p.get(k) or "") for k in ("fact", "lead", "legacy")).lower()
+        if all(w in hay for w in words):
+            hits += 1
+            print(f"{p.get('id')} [{p.get('status')}] praktijk | {p.get('period')} | {p.get('fact')}")
+    if not hits:
+        print("no match")
+    return 0
+
+
+def cmd_stats(args):
+    _, claims, claim_list, practice, _, _ = load_all(None)
+    on = today()
+    counts = {}
+    for _, _, c in claim_list:
+        key = (c.get("status"), c.get("evidence"))
+        counts[key] = counts.get(key, 0) + 1
+    print("status\tevidence\tcount")
+    for (st, ev), n in sorted(counts.items(), key=lambda x: (str(x[0][0]), str(x[0][1]))):
+        print(f"{st}\t{ev}\t{n}")
+    print(f"total\t\t{len(claim_list)}")
+    pub = sum(1 for _, _, c in claim_list if is_publishable(c, on))
+    print(f"publishable today (any year)\t{pub}")
+    legacy = sum(1 for _, _, c in claim_list if c.get("legacy"))
+    print(f"with legacy ID\t{legacy}")
+    pst = {}
+    for _, _, p in practice.values():
+        pst[p.get("status")] = pst.get(p.get("status"), 0) + 1
+    print("practice\t" + ", ".join(f"{k} {v}" for k, v in sorted(pst.items())))
+    return 0
+
+
+# ----------------------------------------------------------------------------- helpers: text, marker, quote
+
+def cmd_text(args):
+    src = Path(args.input)
+    raw = src.read_bytes()
+    try:
+        content = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        content = raw.decode("latin-1")
+    head = content[:4000].lower()
+    if "<html" in head or "<!doctype html" in head or "<body" in head or "<div" in head:
+        text = html_to_text(content)
+    elif head.lstrip().startswith("<?xml") or re.search(r"<[a-z][\w:-]*[ >]", head):
+        text = xml_to_text(content)
+    else:
+        text = tidy_lines(content)
+    Path(args.output).write_text(text, encoding="utf-8")
+    print(f"{marker_of(text)}  {args.output}  ({len(text)} chars)")
+    return 0
+
+
+def cmd_marker(args):
+    text = Path(args.file).read_text(encoding="utf-8", errors="replace")
+    print(marker_of(text))
+    return 0
+
+
+def cmd_quote(args):
+    _, claims, _, _, _, _ = load_all(None)
+    if args.id not in claims:
+        print(f"unknown claim {args.id}", file=sys.stderr)
+        return 2
+    quote = claims[args.id][2].get("quote")
+    if not quote:
+        print(f"{args.id} has no quote", file=sys.stderr)
+        return 2
+    raw = Path(args.file).read_text(encoding="utf-8", errors="replace")
+    q = normalise(quote).lower()
+    variants = [normalise(raw).lower(), normalise(re.sub(r"(\w)-\s*\n\s*(\w)", r"\1\2", raw)).lower()]
+    found = any(q in v for v in variants)
+    first = " ".join(normalise(quote).split()[:4]).lower()
+    lines = [str(no) for no, ln in enumerate(raw.splitlines(), 1) if first and first in normalise(ln).lower()]
+    print(("FOUND" if found else "NOT FOUND") + f"  {args.id}" + (f"  (first words on line {', '.join(lines[:5])})"
+                                                                     if lines else ""))
+    return 0 if found else 1
+
+
+def cmd_recheck(args):
+    verified = parse_date(args.date)
+    if verified is None:
+        print("invalid date", file=sys.stderr)
+        return 2
+    ref = args.ref
+    if ref in ("owner", "notfound"):
+        print(default_recheck(ref, verified).isoformat())
+        return 0
+    sources, claims, _, _, _, _ = load_all(None)
+    kind = "source"
+    if ref in claims:
+        c = claims[ref][2]
+        if c.get("status") == "NOT_FOUND":
+            print(default_recheck("notfound", verified).isoformat())
+            return 0
+        if c.get("evidence") == "owner":
+            print(default_recheck("owner", verified).isoformat())
+            return 0
+        ref = c.get("source")
+    if ref not in sources:
+        print(f"unknown reference {args.ref}", file=sys.stderr)
+        return 2
+    s = sources[ref][2]
+    print(default_recheck(kind, verified, s.get("tier"), s.get("url")).isoformat())
+    return 0
+
+
+def cmd_assign_ids(args):
+    sources, claims, claim_list, practice, practice_list, _ = load_all(None)
+    used_c = [int(i[2:]) for i in claims if isinstance(i, str) and RE_CLAIM_ID.match(i)]
+    used_p = [int(i[2:]) for i in practice if isinstance(i, str) and RE_PRACTICE_ID.match(i)]
+    next_c, next_p = max(used_c, default=0) + 1, max(used_p, default=0) + 1
+    mapping = {}
+    for _, _, c in claim_list:
+        cid = c.get("id")
+        if isinstance(cid, str) and cid.startswith("C-NEW") and cid not in mapping:
+            mapping[cid] = f"C-{next_c:04d}"
+            next_c += 1
+    for _, _, p in practice_list:
+        pid = p.get("id")
+        if isinstance(pid, str) and pid.startswith("P-NEW") and pid not in mapping:
+            mapping[pid] = f"P-{next_p:03d}"
+            next_p += 1
+    if not mapping:
+        print("no placeholder IDs")
+        return 0
+    pattern = re.compile("|".join(re.escape(k) for k in sorted(mapping, key=len, reverse=True)) + r"(?![\w-])")
+    targets = claim_files() + [PRACTICE_FILE, TABLE_FILE] + sorted(VIEWS.rglob("*.md")) + sorted(SITE.glob("*.md"))
+    targets += [ROOT / "QUEUE.md"]
+    for path in targets:
+        if not path.exists():
+            continue
+        text = path.read_text(encoding="utf-8")
+        new = pattern.sub(lambda m: mapping[m.group(0)], text)
+        if new != text:
+            path.write_text(new, encoding="utf-8")
+    for k, v in mapping.items():
+        print(f"{k} -> {v}")
+    return 0
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="kb.py", description=__doc__.split("\n")[0])
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    p = sub.add_parser("validate")
+    p.add_argument("--base", help="git revision whose IDs must all still exist")
+    p.set_defaults(func=cmd_validate)
+    sub.add_parser("build").set_defaults(func=cmd_build)
+    p = sub.add_parser("stale")
+    p.add_argument("--on", help="evaluate on this date instead of today (planning only)")
+    p.set_defaults(func=cmd_stale)
+    p = sub.add_parser("find")
+    p.add_argument("words", nargs="+")
+    p.set_defaults(func=cmd_find)
+    sub.add_parser("stats").set_defaults(func=cmd_stats)
+    p = sub.add_parser("text")
+    p.add_argument("input")
+    p.add_argument("output")
+    p.set_defaults(func=cmd_text)
+    p = sub.add_parser("marker")
+    p.add_argument("file")
+    p.set_defaults(func=cmd_marker)
+    p = sub.add_parser("quote")
+    p.add_argument("id")
+    p.add_argument("file")
+    p.set_defaults(func=cmd_quote)
+    p = sub.add_parser("recheck")
+    p.add_argument("ref")
+    p.add_argument("date")
+    p.set_defaults(func=cmd_recheck)
+    sub.add_parser("assign-ids").set_defaults(func=cmd_assign_ids)
+    args = ap.parse_args(argv)
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
