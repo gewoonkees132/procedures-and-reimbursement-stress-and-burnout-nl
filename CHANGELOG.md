@@ -2,6 +2,10 @@
 
 Newest first. Every line names its phase (build) or its trigger (scheduled run). Failed checks are logged here too.
 
+## 2026-12-12 — owner request (Q-065, site)
+
+- Site corrections for `vergoeding-en-verwijzing`, applied in the site repository on branch `claude/gracious-meitner-ke3054` (three commits: CONTRADICTED 22, OUTDATED 15, UNSUPPORTED 77), each sentence as proposed in `site/vergoeding-en-verwijzing.md`, or narrower where the proposal was broader than its claim (C-0224 "vanaf 18 jaar", niet-beweren 17 for ONVZ Vrije Keuze, "tot" 50% and 75%). Not merged: the page needs its clinical review first. PRACTICE sentences (11) unchanged, waiting for Q-067 to Q-073. The knowledge base itself is unchanged; `site/vergoeding-en-verwijzing.md` still describes the live page and is re-audited once the branch is live. Q-065 and Q-066 carry the progress. No fetches, no injections.
+
 ## 2026-12-12 — build
 
 - Phase 8 (fix): `kb.py changes` now treats every part of the generated insurer table (`verzekeraars-<year>-<n>.md`) as generated and so exempt from the view bound, like part 1. Generated parts are still compared with `build` output by `validate`, so a hand edit fails.
