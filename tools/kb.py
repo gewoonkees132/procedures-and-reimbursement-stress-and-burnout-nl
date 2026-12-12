@@ -7,6 +7,23 @@ Commands
   stale [--on DATE]        list claims, sources and practice facts past their recheck date
   find WORD...             search statements and quotes (all words must match)
   stats                    count claims by status and evidence
+  changes --base REV       list claims, sources and practice facts new or changed since REV, and the
+                           characters added to views; --ids prints changed claim IDs only; --check
+                           fails when the change exceeds one scheduled run's bound
+
+Scheduled runs (LOOP.md)
+  sweep-plan               print one line per source: ID, kind (doc or bwb), URL, alternative URL ('-')
+  sweep-report DIR         compare the downloads DIR/<S-ID>.raw (HTTP status in DIR/<S-ID>.code) with the
+                           stored markers; write DIR/<S-ID>.txt; --record DATE stores the fetch date for
+                           unchanged sources, the first marker of a source that had none, and fetch: failed
+                           for failed ones (changed ones are left for research)
+  reverify S-ID FILE       for a source whose text is unchanged (same marker), move verified and recheck of
+                           its CONFIRMED claims whose quote is still in FILE; --apply writes, --date sets the day
+  rollover-plan YEAR       per insurer: tier-2 sources of YEAR-1, candidate URLs for YEAR, and the core topics
+                           with CONFIRMED claims for YEAR-1 but none for YEAR
+  claims-revert --base REV ID...  put claims back exactly as they were at REV (a failed check)
+  spread-rechecks DATE     for CONFIRMED claims verified on DATE whose recheck is the default, spread the
+                           recheck dates over the second half of the interval (never later); --apply writes
 
 Helpers for researchers and checkers. Run them with `python3 -I` when they read a download.
   text IN OUT              strip an HTML file, or normalise a pdftotext/XML file, into OUT; print its marker
@@ -27,6 +44,7 @@ The validator is the gate: a run may make it stricter, only the owner may make i
 import argparse
 import contextlib
 import datetime as dt
+import difflib
 import fcntl
 import os
 import hashlib
@@ -34,6 +52,7 @@ import html
 import html.parser
 import json
 import re
+import signal
 import subprocess
 import sys
 import unicodedata
@@ -55,6 +74,10 @@ KALENDER = VIEWS / "kalender.md"
 NOT_CLAIM_RULE_VIEWS = {"niet-beweren.md", "open-vragen.md"}  # may cite any status
 
 VIEW_BUDGET = 8000  # characters per view
+# Bounds of one scheduled run (CONSTITUTION.md); only the owner changes them.
+MAX_RUN_CLAIMS = 40       # claim records added or changed
+MAX_RUN_VIEW_CHARS = 5000  # characters added to views; generated views are exempt
+RE_GENERATED_VIEW = re.compile(r"(^|/)views/verzekeraars-\d{4}\.md$")
 
 TOPICS = (
     "directe-toegang", "verwijzing", "basisverzekering", "aanvullende-verzekering", "eigen-risico",
@@ -239,6 +262,17 @@ def is_publishable(claim, on=None, year=None):
     if year is not None and not period_covers_year(claim.get("period"), year):
         return False
     return True
+
+
+def is_expired_only(claim, on=None, year=None):
+    """CONFIRMED and otherwise publishable, but past its recheck date: it needs re-verification."""
+    on = on or today()
+    if claim.get("status") != "CONFIRMED" or claim.get("evidence") not in ("full_text", "owner"):
+        return False
+    if year is not None and not period_covers_year(claim.get("period"), year):
+        return False
+    rc = parse_date(claim.get("recheck"))
+    return rc is not None and rc < on
 
 
 def practice_usable(rec, on=None):
@@ -644,8 +678,12 @@ def validate_table(table_rows, claims, failures, ovs, on):
                         failures.append(f"{cw}: 'unknown' must name a NOT_FOUND claim or an open question")
                 else:
                     failures.append(f"{cw}: unknown reference {unk}")
-            filled = refs and all(is_publishable(claims[r][2], on, row["year"]) for r in refs if r in claims)
-            if not filled and unk is None:
+            known_refs = [r for r in refs if r in claims]
+            filled = known_refs and all(is_publishable(claims[r][2], on, row["year"]) for r in known_refs)
+            expired = known_refs and not filled and all(
+                is_publishable(claims[r][2], on, row["year"]) or is_expired_only(claims[r][2], on, row["year"])
+                for r in known_refs)
+            if not filled and not expired and unk is None:
                 failures.append(f"{cw}: shows 'onbekend' but links no NOT_FOUND claim or open question")
 
 
@@ -842,7 +880,8 @@ def render_table(year, rows, claims, on):
         "",
         f"Een cel toont alleen publiceerbare claims: CONFIRMED, gelezen in de volledige tekst (of van de eigenaar), "
         f"geldig voor {year} en niet over de recheckdatum. Anders staat er `onbekend`, met de NOT_FOUND-claim of "
-        "de open vraag (OV) die het gat beschrijft. Die cellen zijn de werkvoorraad.",
+        "de open vraag (OV) die het gat beschrijft, of met `herbevestigen` en de claim die opnieuw gecontroleerd "
+        "moet worden. Die cellen zijn de werkvoorraad.",
         "",
         "| Verzekeraar / pakket | " + " | ".join(h for _, h in COLUMNS) + " |",
         "|" + "---|" * (len(COLUMNS) + 1),
@@ -859,7 +898,10 @@ def render_table(year, rows, claims, on):
                 filled += 1
             else:
                 unk = cell.get("unknown")
-                if unk and unk.startswith("OV-"):
+                stale = [r for r in refs if is_expired_only(claims[r][2], on, year)]
+                if stale and all(is_publishable(claims[r][2], on, year) or r in stale for r in refs):
+                    cells.append(f"onbekend (herbevestigen: {', '.join(stale)})")
+                elif unk and unk.startswith("OV-"):
                     cells.append(f"onbekend ([{unk}](open-vragen.md))")
                 elif unk:
                     cells.append(f"onbekend ({unk})")
@@ -924,6 +966,102 @@ def cmd_build(args):
             print(f"unchanged {rel(path)}")
     if not outputs:
         print("no table rows in data/table.jsonl: nothing to build")
+    return 0
+
+
+# ----------------------------------------------------------------------------- changes since a revision
+
+def git_run(*args):
+    return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True)
+
+
+def records_at_rev(rev):
+    """Claims, sources and practice facts (id -> record) at a git revision."""
+    res = git_run("ls-tree", "-r", "--name-only", rev, "--", "data")
+    if res.returncode != 0:
+        raise RuntimeError(res.stderr.strip() or f"cannot read revision {rev}")
+    out = {"claim": {}, "source": {}, "practice": {}}
+    for name in res.stdout.split():
+        if name.startswith("data/claims/") and name.endswith(".jsonl"):
+            kind = "claim"
+        elif name == "data/sources.jsonl":
+            kind = "source"
+        elif name == "data/practice.jsonl":
+            kind = "practice"
+        else:
+            continue
+        for line in git_run("show", f"{rev}:{name}").stdout.splitlines():
+            try:
+                rec = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(rec, dict) and isinstance(rec.get("id"), str):
+                out[kind][rec["id"]] = rec
+    return out
+
+
+def views_at_rev(rev):
+    res = git_run("ls-tree", "-r", "--name-only", rev, "--", "views")
+    if res.returncode != 0:
+        raise RuntimeError(res.stderr.strip() or f"cannot read revision {rev}")
+    return {name: git_run("show", f"{rev}:{name}").stdout
+            for name in res.stdout.split() if name.endswith(".md")}
+
+
+def added_chars(old, new):
+    """Characters in lines that are new or changed in `new` compared with `old`."""
+    old_lines, new_lines = old.splitlines(), new.splitlines()
+    sm = difflib.SequenceMatcher(None, old_lines, new_lines, autojunk=False)
+    return sum(len(line) + 1 for tag, _, _, j1, j2 in sm.get_opcodes()
+               if tag in ("replace", "insert") for line in new_lines[j1:j2])
+
+
+def cmd_changes(args):
+    try:
+        before = records_at_rev(args.base)
+        old_views = views_at_rev(args.base)
+    except RuntimeError as exc:
+        print(f"--base {args.base}: {exc}", file=sys.stderr)
+        return 2
+    sources, claims, _, practice, _, _ = load_all(None)
+    now = {"claim": {k: v[2] for k, v in claims.items()},
+           "source": {k: v[2] for k, v in sources.items()},
+           "practice": {k: v[2] for k, v in practice.items()}}
+    diff = {}
+    for kind in ("claim", "source", "practice"):
+        new_ids = sorted(i for i in now[kind] if isinstance(i, str) and i not in before[kind])
+        changed = sorted(i for i in now[kind] if i in before[kind] and now[kind][i] != before[kind][i])
+        diff[kind] = (new_ids, changed)
+    if args.ids:
+        for cid in sorted(diff["claim"][0] + diff["claim"][1]):
+            print(cid)
+        return 0
+    view_chars = {}
+    for path in sorted(VIEWS.rglob("*.md")):
+        name = rel(path)
+        if RE_GENERATED_VIEW.search(name):
+            continue
+        n = added_chars(old_views.get(name, ""), path.read_text(encoding="utf-8"))
+        if n:
+            view_chars[name] = n
+    for kind, label in (("claim", "claims"), ("source", "sources"), ("practice", "practice facts")):
+        new_ids, changed = diff[kind]
+        print(f"{label} new ({len(new_ids)}): {' '.join(new_ids) or '-'}")
+        print(f"{label} changed ({len(changed)}): {' '.join(changed) or '-'}")
+    total_claims = len(diff["claim"][0]) + len(diff["claim"][1])
+    total_view = sum(view_chars.values())
+    for name, n in view_chars.items():
+        print(f"view chars added: {name} {n}")
+    print(f"total: {total_claims} claim records, {total_view} view characters (generated views exempt)")
+    if args.check:
+        over = []
+        if total_claims > MAX_RUN_CLAIMS:
+            over.append(f"{total_claims} claim records changed (bound {MAX_RUN_CLAIMS})")
+        if total_view > MAX_RUN_VIEW_CHARS:
+            over.append(f"{total_view} view characters added (bound {MAX_RUN_VIEW_CHARS})")
+        for line in over:
+            print(f"over the bound of one run: {line}")
+        return 1 if over else 0
     return 0
 
 
@@ -1229,19 +1367,8 @@ def cmd_claims_add(args):
     return 0
 
 
-def cmd_claims_patch(args):
-    patches = read_json_lines(args.json)
-    for pt in patches:
-        if not isinstance(pt, dict) or not isinstance(pt.get("id"), str):
-            print("each patch needs an 'id'", file=sys.stderr)
-            return 2
-        bad = set(pt) - set(CLAIM_FIELDS)
-        if bad:
-            print(f"{pt['id']}: unknown field(s): {', '.join(sorted(bad))}", file=sys.stderr)
-            return 2
-        if "legacy" in pt:
-            print(f"{pt['id']}: legacy is never changed", file=sys.stderr)
-            return 2
+def apply_claim_patches(patches, quiet=False):
+    """Apply patches ({"id": ..., fields}) to the claim files under the lock. Returns an exit code."""
     with locked():
         files = {}
         where = {}
@@ -1255,20 +1382,55 @@ def cmd_claims_patch(args):
                     continue
                 if isinstance(rec, dict) and isinstance(rec.get("id"), str):
                     where[rec["id"]] = (path, i)
-        changed = set()
         for pt in patches:
             if pt["id"] not in where:
                 print(f"unknown claim {pt['id']}", file=sys.stderr)
                 return 2
+        changed = set()
+        for pt in patches:
             path, i = where[pt["id"]]
             rec = json.loads(files[path][i])
+            if "legacy" in pt and pt["legacy"] != rec.get("legacy"):
+                print(f"{pt['id']}: legacy is never changed", file=sys.stderr)
+                return 2
             rec.update({k: v for k, v in pt.items() if k != "id"})
             files[path][i] = json.dumps(ordered(defaults_claim(rec), CLAIM_FIELDS), ensure_ascii=False)
             changed.add(path)
-            print(f"patched {pt['id']} in {rel(path)}")
+            if not quiet:
+                print(f"patched {pt['id']} in {rel(path)}")
         for path in changed:
             atomic_write(path, "\n".join(files[path]) + "\n")
     return 0
+
+
+def cmd_claims_patch(args):
+    patches = read_json_lines(args.json)
+    for pt in patches:
+        if not isinstance(pt, dict) or not isinstance(pt.get("id"), str):
+            print("each patch needs an 'id'", file=sys.stderr)
+            return 2
+        bad = set(pt) - set(CLAIM_FIELDS)
+        if bad:
+            print(f"{pt['id']}: unknown field(s): {', '.join(sorted(bad))}", file=sys.stderr)
+            return 2
+        if "legacy" in pt:
+            print(f"{pt['id']}: legacy is never changed", file=sys.stderr)
+            return 2
+    return apply_claim_patches(patches)
+
+
+def set_source_fields(sid, fields):
+    """Merge fields into one source under the lock. Returns True when the source exists."""
+    with locked():
+        lines = SOURCES_FILE.read_text(encoding="utf-8").splitlines()
+        for i, line in enumerate(lines):
+            rec = json.loads(line)
+            if rec.get("id") == sid:
+                rec.update(fields)
+                lines[i] = json.dumps(ordered(rec, SOURCE_FIELDS), ensure_ascii=False)
+                atomic_write(SOURCES_FILE, "\n".join(lines) + "\n")
+                return True
+    return False
 
 
 def cmd_source_add(args):
@@ -1309,18 +1471,253 @@ def cmd_source_set(args):
     if bad or "id" in pt:
         print(f"invalid field(s): {', '.join(sorted(bad | ({'id'} & set(pt))))}", file=sys.stderr)
         return 2
-    with locked():
-        lines = SOURCES_FILE.read_text(encoding="utf-8").splitlines()
-        for i, line in enumerate(lines):
-            rec = json.loads(line)
-            if rec.get("id") == args.id:
-                rec.update(pt)
-                lines[i] = json.dumps(ordered(rec, SOURCE_FIELDS), ensure_ascii=False)
-                atomic_write(SOURCES_FILE, "\n".join(lines) + "\n")
-                print(f"updated {args.id}")
-                return 0
+    if set_source_fields(args.id, pt):
+        print(f"updated {args.id}")
+        return 0
     print(f"unknown source {args.id}", file=sys.stderr)
     return 2
+
+
+# ----------------------------------------------------------------------------- scheduled-run helpers
+
+RE_BWBR = re.compile(r"BWBR\d{7}")
+BWB_MANIFEST = "https://repository.officiele-overheidspublicaties.nl/bwb/{}/manifest.xml"
+CORE_TOPICS = ("directe-toegang", "verwijzing", "basisverzekering", "aanvullende-verzekering", "eigen-risico",
+               "niet-gecontracteerd", "therapeut-eisen", "tarieven", "online")
+
+
+def bwb_id(source):
+    for url in (source.get("url"), source.get("alt_url")):
+        if is_law_url(url):
+            m = RE_BWBR.search(url)
+            if m:
+                return m.group(0)
+    return None
+
+
+def cmd_sweep_plan(args):
+    sources, *_ = load_all(None)
+    for sid in sorted(k for k in sources if isinstance(k, str)):
+        s = sources[sid][2]
+        bw = bwb_id(s)
+        if bw:
+            print(f"{sid}\tbwb\t{BWB_MANIFEST.format(bw)}\t-")
+        else:
+            print(f"{sid}\tdoc\t{s.get('url') or '-'}\t{s.get('alt_url') or '-'}")
+    return 0
+
+
+def raw_to_text(raw_path, txt_path):
+    """Turn a download into text the way researchers do: pdftotext -layout for a PDF, else `text`."""
+    data = raw_path.read_bytes()
+    if data[:5] == b"%PDF-":
+        res = subprocess.run(["pdftotext", "-layout", str(raw_path), str(txt_path)], capture_output=True, text=True)
+        if res.returncode != 0:
+            raise RuntimeError(f"pdftotext failed: {res.stderr.strip()[:200]}")
+        return txt_path.read_text(encoding="utf-8", errors="replace")
+    try:
+        content = data.decode("utf-8")
+    except UnicodeDecodeError:
+        content = data.decode("latin-1")
+    head = content[:4000].lower()
+    if "<html" in head or "<!doctype html" in head or "<body" in head or "<div" in head:
+        text = html_to_text(content)
+    elif head.lstrip().startswith("<?xml") or re.search(r"<[a-z][\w:-]*[ >]", head):
+        text = xml_to_text(content)
+    else:
+        text = tidy_lines(content)
+    txt_path.write_text(text, encoding="utf-8")
+    return text
+
+
+def quote_in(text, quote):
+    q = normalise(quote).lower()
+    variants = (normalise(text).lower(), normalise(re.sub(r"(\w)-\s*\n\s*(\w)", r"\1\2", text)).lower())
+    return any(q in v for v in variants)
+
+
+def cmd_sweep_report(args):
+    folder = Path(args.dir)
+    record = parse_date(args.record) if args.record else None
+    if args.record and record is None:
+        print("invalid --record date", file=sys.stderr)
+        return 2
+    sources, claims, claim_list, *_ = load_all(None)
+    cited = {}
+    for _, _, c in claim_list:
+        if c.get("source") and c.get("quote") and c.get("status") in ("CONFIRMED", "WEAK"):
+            cited.setdefault(c["source"], []).append(c)
+    counts = {}
+    for sid in sorted(k for k in sources if isinstance(k, str)):
+        s = sources[sid][2]
+        raw = folder / f"{sid}.raw"
+        code_file = folder / f"{sid}.code"
+        if not raw.exists() and not code_file.exists():
+            continue  # not fetched in this sweep
+        code = code_file.read_text().split()[0] if code_file.exists() and code_file.read_text().strip() else "?"
+        if code != "200" or not raw.exists() or raw.stat().st_size == 0:
+            state, detail = "failed", f"HTTP {code}"
+            if record:
+                set_source_fields(sid, {"fetch": "failed", "fetched": record.isoformat()})
+        elif bwb_id(s):
+            m = re.search(r'_latestItem="([^"]+)"', raw.read_text(encoding="utf-8", errors="replace"))
+            label = m.group(1) if m else None
+            if label is None:
+                state, detail = "failed", "no _latestItem in manifest"
+            elif label == s.get("marker"):
+                state, detail = "unchanged", label
+                if record:
+                    set_source_fields(sid, {"fetch": "ok", "fetched": record.isoformat()})
+            elif s.get("marker") is None:
+                state, detail = "first-marker", label
+                if record:
+                    set_source_fields(sid, {"fetch": "ok", "fetched": record.isoformat(), "marker": label})
+            else:
+                state, detail = "new-version", f"{label} (stored {s.get('marker')})"
+        else:
+            try:
+                text = raw_to_text(raw, folder / f"{sid}.txt")
+            except RuntimeError as exc:
+                state, detail = "failed", str(exc)
+            else:
+                mk = marker_of(text)
+                if mk == s.get("marker"):
+                    state, detail = "unchanged", mk
+                    if record:
+                        set_source_fields(sid, {"fetch": "ok", "fetched": record.isoformat()})
+                elif s.get("marker") is None:
+                    state, detail = "first-marker", mk
+                    if record:
+                        set_source_fields(sid, {"fetch": "ok", "fetched": record.isoformat(), "marker": mk})
+                else:
+                    qs = cited.get(sid, [])
+                    missing = [c["id"] for c in qs if not quote_in(text, c["quote"])]
+                    state = "changed"
+                    detail = (f"{mk} (stored {s.get('marker')}); quotes intact {len(qs) - len(missing)}/{len(qs)}"
+                              + (f"; missing: {' '.join(missing)}" if missing else ""))
+        counts[state] = counts.get(state, 0) + 1
+        print(f"{sid}\t{state}\t{detail}")
+    print("summary: " + ", ".join(f"{k} {v}" for k, v in sorted(counts.items())))
+    return 0
+
+
+def cmd_reverify(args):
+    on = parse_date(args.date) if args.date else today()
+    if on is None:
+        print("invalid --date", file=sys.stderr)
+        return 2
+    sources, claims, claim_list, *_ = load_all(None)
+    if args.source not in sources:
+        print(f"unknown source {args.source}", file=sys.stderr)
+        return 2
+    s = sources[args.source][2]
+    if bwb_id(s):
+        print(f"{args.source} is a law: a new version label means research, the same label means nothing to do")
+        return 1
+    text = Path(args.file).read_text(encoding="utf-8", errors="replace")
+    mk = marker_of(text)
+    if mk != s.get("marker"):
+        print(f"{args.source} changed (marker {mk}, stored {s.get('marker')}): its claims go to research")
+        return 1
+    patches = []
+    for _, _, c in claim_list:
+        if c.get("source") != args.source or c.get("status") != "CONFIRMED" or c.get("evidence") != "full_text":
+            continue
+        if not c.get("quote") or not quote_in(text, c["quote"]):
+            print(f"{c.get('id')}\tquote not found: research")
+            continue
+        rc = default_recheck("source", on, s.get("tier"), s.get("url"))
+        patches.append({"id": c["id"], "verified": on.isoformat(), "recheck": rc.isoformat()})
+        print(f"{c['id']}\tverified {on.isoformat()}\trecheck {rc.isoformat()}" + ("" if args.apply else "\t(dry run)"))
+    if args.apply:
+        set_source_fields(args.source, {"fetch": "ok", "fetched": on.isoformat()})
+        if patches:
+            return apply_claim_patches(patches, quiet=True)
+    return 0
+
+
+def cmd_rollover_plan(args):
+    year, prev = args.year, args.year - 1
+    sources, claims, claim_list, *_ = load_all(None)
+    by_payer = {}
+    for sid in sorted(k for k in sources if isinstance(k, str)):
+        s = sources[sid][2]
+        if s.get("tier") == 2 and s.get("period") == str(prev):
+            by_payer.setdefault(s.get("publisher") or "?", []).append(s)
+    print(f"# Tier-2 documents for {prev}, with candidate URLs for {year} (try them; a 200 and a PDF that names {year} is a lead)")
+    for pub, rows in sorted(by_payer.items()):
+        print(f"\n## {pub}")
+        for s in rows:
+            cands = []
+            for u in (s.get("url"), s.get("alt_url")):
+                if u and str(prev) in u:
+                    cands.append(u.replace(str(prev), str(year)))
+                if u and re.search(rf"(?<!\d){str(prev)[2:]}(\d\d)(?!\d)", u or ""):
+                    cands.append(re.sub(rf"(?<!\d){str(prev)[2:]}(\d\d)(?!\d)", rf"{str(year)[2:]}\1", u))
+            print(f"- {s['id']} {s.get('title')}")
+            for u in dict.fromkeys(cands):
+                print(f"  candidate: {u}")
+    have = {}
+    for _, _, c in claim_list:
+        if c.get("status") == "CONFIRMED" and c.get("topic") in CORE_TOPICS and c.get("period") in (str(prev), str(year)):
+            have.setdefault((c.get("payer"), c.get("topic")), set()).add(c.get("period"))
+    print(f"\n# Core topics with CONFIRMED claims for {prev} but none for {year} (payer | topic)")
+    n = 0
+    for (payer, topic), periods in sorted(have.items(), key=lambda kv: (str(kv[0][0]), kv[0][1])):
+        if str(prev) in periods and str(year) not in periods:
+            n += 1
+            print(f"- {payer} | {topic}")
+    print(f"({n})")
+    return 0
+
+
+def cmd_claims_revert(args):
+    try:
+        before = records_at_rev(args.base)["claim"]
+    except RuntimeError as exc:
+        print(f"--base {args.base}: {exc}", file=sys.stderr)
+        return 2
+    patches = []
+    for cid in args.ids:
+        if cid not in before:
+            print(f"{cid} did not exist at {args.base}: set it to REJECTED or WEAK with claims-patch instead",
+                  file=sys.stderr)
+            return 2
+        patches.append(dict(before[cid]))
+    rc = apply_claim_patches(patches, quiet=True)
+    if rc == 0:
+        for cid in args.ids:
+            print(f"reverted {cid} to its state at {args.base}")
+    return rc
+
+
+def cmd_spread_rechecks(args):
+    verified = parse_date(args.date)
+    if verified is None:
+        print("invalid date", file=sys.stderr)
+        return 2
+    sources, claims, claim_list, *_ = load_all(None)
+    patches = []
+    for _, _, c in claim_list:
+        if c.get("status") != "CONFIRMED" or c.get("verified") != verified.isoformat():
+            continue
+        if c.get("evidence") == "owner":
+            continue
+        s = sources.get(c.get("source"), (None, None, {}))[2]
+        default = default_recheck("source", verified, s.get("tier"), s.get("url"))
+        if c.get("recheck") != default.isoformat():
+            continue  # already set by hand: leave it
+        days = (default - verified).days
+        half = days // 2
+        offset = int(hashlib.sha256(c["id"].encode()).hexdigest(), 16) % (days - half + 1)
+        new = verified + dt.timedelta(days=half + offset)
+        if new != default:
+            patches.append({"id": c["id"], "recheck": new.isoformat()})
+            print(f"{c['id']}\trecheck {default.isoformat()} -> {new.isoformat()}")
+    print(f"({len(patches)} claims)" + ("" if args.apply else " dry run"))
+    if args.apply and patches:
+        return apply_claim_patches(patches, quiet=True)
+    return 0
 
 
 def cmd_show(args):
@@ -1336,6 +1733,8 @@ def cmd_show(args):
 
 
 def main(argv=None):
+    if hasattr(signal, "SIGPIPE"):
+        signal.signal(signal.SIGPIPE, signal.SIG_DFL)  # quiet when piped into head
     ap = argparse.ArgumentParser(prog="kb.py", description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("validate")
@@ -1349,6 +1748,11 @@ def main(argv=None):
     p.add_argument("words", nargs="+")
     p.set_defaults(func=cmd_find)
     sub.add_parser("stats").set_defaults(func=cmd_stats)
+    p = sub.add_parser("changes")
+    p.add_argument("--base", required=True, help="git revision to compare with")
+    p.add_argument("--ids", action="store_true", help="print only the IDs of new or changed claims")
+    p.add_argument("--check", action="store_true", help="exit 1 when over the bound of one scheduled run")
+    p.set_defaults(func=cmd_changes)
     p = sub.add_parser("text")
     p.add_argument("input")
     p.add_argument("output")
@@ -1365,6 +1769,28 @@ def main(argv=None):
     p.add_argument("date")
     p.set_defaults(func=cmd_recheck)
     sub.add_parser("assign-ids").set_defaults(func=cmd_assign_ids)
+    sub.add_parser("sweep-plan").set_defaults(func=cmd_sweep_plan)
+    p = sub.add_parser("sweep-report")
+    p.add_argument("dir")
+    p.add_argument("--record", metavar="DATE", help="store fetch date (unchanged) or failure (failed) in sources")
+    p.set_defaults(func=cmd_sweep_report)
+    p = sub.add_parser("reverify")
+    p.add_argument("source")
+    p.add_argument("file")
+    p.add_argument("--date", help="verification date (default today)")
+    p.add_argument("--apply", action="store_true", help="write the new dates")
+    p.set_defaults(func=cmd_reverify)
+    p = sub.add_parser("rollover-plan")
+    p.add_argument("year", type=int)
+    p.set_defaults(func=cmd_rollover_plan)
+    p = sub.add_parser("claims-revert")
+    p.add_argument("--base", required=True)
+    p.add_argument("ids", nargs="+")
+    p.set_defaults(func=cmd_claims_revert)
+    p = sub.add_parser("spread-rechecks")
+    p.add_argument("date")
+    p.add_argument("--apply", action="store_true")
+    p.set_defaults(func=cmd_spread_rechecks)
     p = sub.add_parser("show")
     p.add_argument("id")
     p.set_defaults(func=cmd_show)
