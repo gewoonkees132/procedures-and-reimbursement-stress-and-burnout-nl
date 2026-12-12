@@ -11,6 +11,11 @@ Commands
                            characters added to views; --ids prints changed claim IDs only; --check
                            fails when the change exceeds one scheduled run's bound
 
+Writers of views (read-only)
+  list [--topic T] [--payer P] [--status S] [--year Y] [--publishable]
+                           one line per claim: ID, P if publishable (for year Y when given), status/evidence,
+                           payer | product | part | period | recheck | statement
+
 Checkers (read-only; run with `python3 -I`)
   sources-for ID...        print the sources of these claims: ID, URL, alternative URL ('-')
   passage --dir DIR ID...  per claim: the record, whether its quote is in DIR/<S-ID>.txt (made from
@@ -1726,6 +1731,29 @@ def cmd_spread_rechecks(args):
     return 0
 
 
+def cmd_list(args):
+    _, claims, *_ = load_all(None)
+    on = today()
+    n = 0
+    for cid in sorted(claims):
+        c = claims[cid][2]
+        if args.topic and c.get("topic") != args.topic:
+            continue
+        if args.payer and args.payer.lower() not in str(c.get("payer")).lower():
+            continue
+        if args.status and c.get("status") != args.status:
+            continue
+        pub = is_publishable(c, on, args.year)
+        if args.publishable and not pub:
+            continue
+        print(f"{cid} {'P' if pub else '-'} [{c.get('status')}/{c.get('evidence')}] {c.get('payer')} | "
+              f"{c.get('product')} | {c.get('part')} | {c.get('period')} | recheck {c.get('recheck')} | "
+              f"{c.get('statement')}")
+        n += 1
+    print(f"{n} claims", file=sys.stderr)
+    return 0
+
+
 def cmd_sources_for(args):
     sources, claims, *_ = load_all(None)
     seen = []
@@ -1908,6 +1936,13 @@ def main(argv=None):
     p.add_argument("date")
     p.add_argument("--apply", action="store_true")
     p.set_defaults(func=cmd_spread_rechecks)
+    p = sub.add_parser("list")
+    p.add_argument("--topic")
+    p.add_argument("--payer")
+    p.add_argument("--status", choices=STATUSES)
+    p.add_argument("--year", type=int)
+    p.add_argument("--publishable", action="store_true")
+    p.set_defaults(func=cmd_list)
     p = sub.add_parser("sources-for")
     p.add_argument("ids", nargs="+")
     p.set_defaults(func=cmd_sources_for)
