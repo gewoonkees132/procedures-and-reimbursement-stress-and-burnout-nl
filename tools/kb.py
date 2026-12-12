@@ -14,11 +14,21 @@ Helpers for researchers and checkers. Run them with `python3 -I` when they read 
   quote ID FILE            look for the quote of claim ID in a text file; print FOUND or NOT FOUND
   recheck REF DATE         default recheck date for a source (S-xxx), a claim (C-xxxx), 'owner' or 'notfound'
   assign-ids               replace placeholder IDs (C-NEW-..., P-NEW-...) by the next free IDs
+  show ID                  print one claim, source or practice record
+
+Writing data while other agents work in parallel (all take a lock; JSON from an argument, '-' for stdin or @file):
+  claims-add SLUG JSONL    append new claims to data/claims/SLUG.jsonl; each gets the next free C-ID (printed)
+  claims-patch JSONL       update existing claims: each line {"id": "C-xxxx", <fields to set>}
+  source-add JSONL         append new sources; each gets the next free S-ID (printed)
+  source-set ID JSON       update fields of one source
 
 The validator is the gate: a run may make it stricter, only the owner may make it looser.
 """
 import argparse
+import contextlib
 import datetime as dt
+import fcntl
+import os
 import hashlib
 import html
 import html.parser
@@ -1117,6 +1127,214 @@ def cmd_assign_ids(args):
     return 0
 
 
+# ----------------------------------------------------------------------------- locked writes
+
+LOCK_FILE = ROOT / ".work" / "kb.lock"
+COUNTER_FILE = ROOT / ".work" / "kb-counters.json"
+
+
+@contextlib.contextmanager
+def locked():
+    LOCK_FILE.parent.mkdir(parents=True, exist_ok=True)
+    with open(LOCK_FILE, "w") as fh:
+        fcntl.flock(fh, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(fh, fcntl.LOCK_UN)
+
+
+def atomic_write(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.tmp{os.getpid()}")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def read_json_lines(arg):
+    if arg == "-":
+        raw = sys.stdin.read()
+    elif arg.startswith("@"):
+        raw = Path(arg[1:]).read_text(encoding="utf-8")
+    else:
+        raw = arg
+    raw = raw.strip()
+    if not raw:
+        return []
+    try:
+        obj = json.loads(raw)
+        return obj if isinstance(obj, list) else [obj]
+    except json.JSONDecodeError:
+        out = []
+        for no, line in enumerate(raw.splitlines(), 1):
+            if line.strip():
+                try:
+                    out.append(json.loads(line))
+                except json.JSONDecodeError as exc:
+                    raise SystemExit(f"input line {no}: not JSON ({exc.msg})")
+        return out
+
+
+def ordered(rec, fields):
+    return {f: rec.get(f) for f in fields}
+
+
+def counters():
+    try:
+        return json.loads(COUNTER_FILE.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+def save_counters(c):
+    atomic_write(COUNTER_FILE, json.dumps(c))
+
+
+def defaults_claim(rec):
+    base = {f: None for f in CLAIM_FIELDS}
+    base["conflicts"] = []
+    base.update(rec)
+    return base
+
+
+def cmd_claims_add(args):
+    slug = args.slug
+    if not re.fullmatch(r"[a-z0-9-]+", slug):
+        print("slug must be lowercase letters, digits and hyphens", file=sys.stderr)
+        return 2
+    recs = read_json_lines(args.json)
+    for r in recs:
+        unknown = set(r) - set(CLAIM_FIELDS)
+        if unknown:
+            print(f"unknown field(s): {', '.join(sorted(unknown))}", file=sys.stderr)
+            return 2
+    with locked():
+        _, claims, _, _, _, _ = load_all(None)
+        used = [int(i[2:]) for i in claims if isinstance(i, str) and RE_CLAIM_ID.match(i)]
+        c = counters()
+        nxt = max(max(used, default=0), c.get("claim", 0)) + 1
+        path = CLAIMS_DIR / f"{slug}.jsonl"
+        text = path.read_text(encoding="utf-8") if path.exists() else ""
+        if text and not text.endswith("\n"):
+            text += "\n"
+        for r in recs:
+            r = defaults_claim(r)
+            r["id"] = f"C-{nxt:04d}"
+            print(r["id"])
+            text += json.dumps(ordered(r, CLAIM_FIELDS), ensure_ascii=False) + "\n"
+            c["claim"] = nxt
+            nxt += 1
+        atomic_write(path, text)
+        save_counters(c)
+    return 0
+
+
+def cmd_claims_patch(args):
+    patches = read_json_lines(args.json)
+    for pt in patches:
+        if not isinstance(pt, dict) or not isinstance(pt.get("id"), str):
+            print("each patch needs an 'id'", file=sys.stderr)
+            return 2
+        bad = set(pt) - set(CLAIM_FIELDS)
+        if bad:
+            print(f"{pt['id']}: unknown field(s): {', '.join(sorted(bad))}", file=sys.stderr)
+            return 2
+        if "legacy" in pt:
+            print(f"{pt['id']}: legacy is never changed", file=sys.stderr)
+            return 2
+    with locked():
+        files = {}
+        where = {}
+        for path in claim_files():
+            lines = path.read_text(encoding="utf-8").splitlines()
+            files[path] = lines
+            for i, line in enumerate(lines):
+                try:
+                    rec = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if isinstance(rec, dict) and isinstance(rec.get("id"), str):
+                    where[rec["id"]] = (path, i)
+        changed = set()
+        for pt in patches:
+            if pt["id"] not in where:
+                print(f"unknown claim {pt['id']}", file=sys.stderr)
+                return 2
+            path, i = where[pt["id"]]
+            rec = json.loads(files[path][i])
+            rec.update({k: v for k, v in pt.items() if k != "id"})
+            files[path][i] = json.dumps(ordered(defaults_claim(rec), CLAIM_FIELDS), ensure_ascii=False)
+            changed.add(path)
+            print(f"patched {pt['id']} in {rel(path)}")
+        for path in changed:
+            atomic_write(path, "\n".join(files[path]) + "\n")
+    return 0
+
+
+def cmd_source_add(args):
+    recs = read_json_lines(args.json)
+    for r in recs:
+        bad = set(r) - set(SOURCE_FIELDS)
+        if bad:
+            print(f"unknown field(s): {', '.join(sorted(bad))}", file=sys.stderr)
+            return 2
+    with locked():
+        rows = read_jsonl(SOURCES_FILE)
+        used = [int(r.get("id")[2:]) for _, r in rows if isinstance(r.get("id"), str) and RE_SOURCE_ID.match(r["id"])]
+        c = counters()
+        nxt = max(max(used, default=0), c.get("source", 0)) + 1
+        text = SOURCES_FILE.read_text(encoding="utf-8") if SOURCES_FILE.exists() else ""
+        if text and not text.endswith("\n"):
+            text += "\n"
+        for r in recs:
+            base = {f: None for f in SOURCE_FIELDS}
+            base.update(r)
+            base["id"] = f"S-{nxt:03d}"
+            print(base["id"])
+            text += json.dumps(ordered(base, SOURCE_FIELDS), ensure_ascii=False) + "\n"
+            c["source"] = nxt
+            nxt += 1
+        atomic_write(SOURCES_FILE, text)
+        save_counters(c)
+    return 0
+
+
+def cmd_source_set(args):
+    pts = read_json_lines(args.json)
+    if len(pts) != 1 or not isinstance(pts[0], dict):
+        print("give one JSON object", file=sys.stderr)
+        return 2
+    pt = pts[0]
+    bad = set(pt) - set(SOURCE_FIELDS)
+    if bad or "id" in pt:
+        print(f"invalid field(s): {', '.join(sorted(bad | ({'id'} & set(pt))))}", file=sys.stderr)
+        return 2
+    with locked():
+        lines = SOURCES_FILE.read_text(encoding="utf-8").splitlines()
+        for i, line in enumerate(lines):
+            rec = json.loads(line)
+            if rec.get("id") == args.id:
+                rec.update(pt)
+                lines[i] = json.dumps(ordered(rec, SOURCE_FIELDS), ensure_ascii=False)
+                atomic_write(SOURCES_FILE, "\n".join(lines) + "\n")
+                print(f"updated {args.id}")
+                return 0
+    print(f"unknown source {args.id}", file=sys.stderr)
+    return 2
+
+
+def cmd_show(args):
+    sources, claims, _, practice, _, _ = load_all(None)
+    for table in (claims, sources, practice):
+        if args.id in table:
+            path, no, rec = table[args.id]
+            print(f"# {rel(path)}:{no}")
+            print(json.dumps(rec, ensure_ascii=False, indent=1))
+            return 0
+    print(f"unknown ID {args.id}", file=sys.stderr)
+    return 2
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="kb.py", description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -1147,6 +1365,23 @@ def main(argv=None):
     p.add_argument("date")
     p.set_defaults(func=cmd_recheck)
     sub.add_parser("assign-ids").set_defaults(func=cmd_assign_ids)
+    p = sub.add_parser("show")
+    p.add_argument("id")
+    p.set_defaults(func=cmd_show)
+    p = sub.add_parser("claims-add")
+    p.add_argument("slug")
+    p.add_argument("json")
+    p.set_defaults(func=cmd_claims_add)
+    p = sub.add_parser("claims-patch")
+    p.add_argument("json")
+    p.set_defaults(func=cmd_claims_patch)
+    p = sub.add_parser("source-add")
+    p.add_argument("json")
+    p.set_defaults(func=cmd_source_add)
+    p = sub.add_parser("source-set")
+    p.add_argument("id")
+    p.add_argument("json")
+    p.set_defaults(func=cmd_source_set)
     args = ap.parse_args(argv)
     return args.func(args)
 
