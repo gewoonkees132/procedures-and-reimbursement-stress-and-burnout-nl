@@ -3,7 +3,7 @@
 
 Commands
   validate [--base REV]    check data, views and generated files; one line per failure; exit 1 on failure
-  build                    regenerate views/verzekeraars-<year>.md and export/publiceerbaar-<year>.json
+  build                    regenerate views/verzekeraars-<year>[-n].md and export/publiceerbaar-<year>.json
   stale [--on DATE]        list claims, sources and practice facts past their recheck date
   find WORD...             search statements and quotes (all words must match)
   stats                    count claims by status and evidence
@@ -90,7 +90,7 @@ VIEW_BUDGET = 8000  # characters per view
 # Bounds of one scheduled run (CONSTITUTION.md); only the owner changes them.
 MAX_RUN_CLAIMS = 40       # claim records added or changed
 MAX_RUN_VIEW_CHARS = 5000  # characters added to views; generated views are exempt
-RE_GENERATED_VIEW = re.compile(r"(^|/)views/verzekeraars-\d{4}\.md$")
+RE_GENERATED_VIEW = re.compile(r"(^|/)views/verzekeraars-\d{4}(-\d+)?\.md$")
 
 TOPICS = (
     "directe-toegang", "verwijzing", "basisverzekering", "aanvullende-verzekering", "eigen-risico",
