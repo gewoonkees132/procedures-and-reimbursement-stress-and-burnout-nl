@@ -5,7 +5,7 @@ Wat een gemeentepolis vergoedt voor fysiotherapie. De kennisbank heeft alleen vo
 ## 2027
 
 ### Feiten
-- Menzis GarantVerzorgd (collectief via de gemeente), voorwaarden 2027: maximaal 6 (GarantVerzorgd 1), 12 (GarantVerzorgd 2) of 20 (GarantVerzorgd 3) behandelingen fysiotherapie en oefentherapie per kalenderjaar; het artikel noemt een contract met Menzis als voorwaarde (C-0222).
+- Menzis GarantVerzorgd (collectief via de gemeente), voorwaarden 2027: maximaal 6 (GarantVerzorgd 1), 12 (GarantVerzorgd 2) of 20 (GarantVerzorgd 3) behandelingen fysiotherapie en oefentherapie per kalenderjaar; het artikel noemt een contract met Menzis als voorwaarde (C-0222, C-0559).
 - Heeft de therapeut geen contract met Menzis, dan vergoedt Menzis bij GarantVerzorgd 75% van de nota, tot maximaal 75% van wat Menzis gemiddeld voor die behandeling heeft gecontracteerd (C-0223).
 - Univé GemeentePakket, vergoedingenoverzicht 2027: de aanvullende verzekering vergoedt 12 (Compact) of 20 (Compleet, ook Compleet met € 0 eigen risico) behandelingen per jaar voor fysiotherapie, oefentherapie, oedeemtherapie en littekentherapie samen. Het document noemt geen gemeente (C-0538, C-0539).
 

@@ -39,7 +39,7 @@ Ga je naar een therapeut zonder contract, kijk dan of je verzekeraar vooraf toes
 - Een wettelijke verwijsplicht voor fysiotherapie uit de basisverzekering is niet gevonden in art. 2.6 en bijlage 1 van het Besluit zorgverzekering. De Zvw (art. 14 lid 2) noemt een verwijzing bij medisch-specialistische zorg (C-0011, C-0332).
 - Rijksoverheid (geen verwijsbrief nodig, behalve voor valpreventie) en het Zorginstituut ('soms' een verwijzing nodig, niet wanneer) schrijven op ongedateerde pagina's (C-0395, C-0009).
 - Een ongedateerd forumbericht zegt dat je bij Zilveren Kruis bij een therapeut zonder contract een verklaring nodig hebt. De voorwaarden 2027 noemen die eis niet, alleen een lagere vergoeding (C-0051, C-0228, OV-04).
-- VGZ aanvullend: art. 1.7 zegt dat je bij een zorgverlener zonder contract zelf toestemming aanvraagt, maar ook dat toestemming 'soms' nodig is; het fysioartikel noemt geen toestemming. Of het voor fysiotherapie geldt, kan VGZ zeggen (C-0439, OV-02).
+- VGZ aanvullend: art. 1.7 zegt dat je bij een zorgverlener zonder contract zelf toestemming aanvraagt, maar ook dat toestemming 'soms' nodig is; het fysioartikel noemt geen toestemming. Of het voor fysiotherapie geldt, kan VGZ zeggen (C-0439, C-0552, OV-19).
 - De CZ-pagina noemt toestemming en een verwijzing bij een therapeut zonder contract, zonder onderscheid tussen basis en aanvullend; de aanvullende voorwaarden noemen bij fysiotherapie geen toestemming (C-0531, C-0495).
 - Menzis: de voorwaarden noemen 'de diagnosesteller', de pagina een medisch specialist. Wie de diagnose mag stellen, weet Menzis (C-0089, C-0097).
 - a.s.r.: alleen de basispolis Eigen Keuze is gelezen, niet de andere basispolissen (C-0272).

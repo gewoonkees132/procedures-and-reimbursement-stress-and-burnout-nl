@@ -2,7 +2,7 @@
 
 Elk ID (OV-xx) is vast en verdwijnt nooit; een beantwoorde vraag blijft staan met antwoord en datum. *Wie* zegt wie de vraag kan beslechten: eerst onderzoek in de documenten; kan alleen een verzekeraar, de NZa of de praktijk antwoorden, dan de eigenaar. De kennisbank neemt met niemand contact op.
 
-Open: OV-07 (video), OV-11, OV-12, OV-13, OV-15, OV-16, OV-17, OV-18, OV-19, OV-20, OV-21, OV-22.
+Open: OV-07 (video), OV-11, OV-12, OV-13, OV-15, OV-16, OV-17, OV-19, OV-20, OV-21, OV-22.
 
 ### OV-01 Fragmenten of volledige tekst?
 Volstaan de zoekmachinefragmenten van het rapport als bewijs, of moeten de kernbronnen volledig worden gelezen? Begin bij S-001, S-017, S-020, S-022, S-035, S-051, S-052, S-061, S-080 en S-093.
@@ -74,11 +74,11 @@ Registratie, contracten en tarieven van de praktijk. (P-002, P-003, P-005, P-006
 
 ### OV-18 Eisen aan de therapeut bij a.s.r. (2027)
 Welke registratie eisen de aanvullende verzekeringen van a.s.r., Ik kies zelf van a.s.r. en VvAA van a.s.r. in 2027 van een psychosomatisch fysiotherapeut? De psychosomatisch fysiotherapeut wordt genoemd (C-0259, C-0266), maar er is nog geen claim over een register.
-- Wie: onderzoek in de polisvoorwaarden 2027 van a.s.r. (begrippen, art. 2.1 en 3.14). Status: open.
+- Beantwoord 2026-12-13: BIG-registratie plus registratie als psychosomatisch fysiotherapeut in het IRF of het KFIR (C-0545, C-0546, C-0547, C-0548, C-0549).
 
 ### OV-19 VGZ: toestemming bij een therapeut zonder contract
 Geldt de toestemmingsplicht van art. 1.7 van de VGZ-voorwaarden 2027 ook voor fysiotherapie uit de aanvullende verzekering bij een therapeut zonder contract? (C-0439, C-0438)
-- Wie: onderzoek (VGZ-voorwaarden 2027, art. 1.7 en het fysio-artikel); anders de eigenaar via VGZ. Status: open.
+- Wie: de eigenaar via VGZ. Art. 1.7 verwijst naar het zorgartikel (C-0550), en art. 10 noemt geen toestemming (C-0552). Status: open.
 
 ### OV-20 Restitutiepolis in 2027
 Welke verzekeraars bieden in 2027 nog een restitutiepolis, en wat vergoeden die bij een therapeut zonder contract? (C-0377, C-0378, C-0426, C-0537)

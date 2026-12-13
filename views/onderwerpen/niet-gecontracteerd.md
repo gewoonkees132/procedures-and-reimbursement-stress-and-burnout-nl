@@ -9,7 +9,7 @@ Wat je terugkrijgt als je praktijk geen contract heeft met je verzekeraar, apart
 - De praktijk moet je vóór de start actief en aantoonbaar vertellen of zij een contract heeft met jouw verzekeraar, en wat dat kan betekenen voor je vergoeding; een bericht op de website is niet genoeg (C-0186, C-0187).
 - Een fysiotherapiepraktijk die zorg levert aan mensen met wier verzekeraar zij geen contract heeft, maakt een standaardprijslijst bekend (C-0180).
 - Zilveren Kruis: basis tot 70% (Basis Start) of 75% (Basis Zeker) van het gemiddeld gecontracteerd tarief, Basis Exclusief tot het Wmg-(maximum)tarief of marktconform bedrag; aanvullend (1 t/m 4 sterren) maximaal 50%, en het artikel noemt daarbij geen verklaring of verwijzing (C-0237, C-0238, C-0541, C-0228).
-- ZieZo: basis tot 75%, aanvullend maximaal 50% van het gemiddeld gecontracteerd tarief; voor een zitting psychosomatische fysiotherapie (1750) is dat maximaal € 40,47 (basis) of € 26,98 (aanvullend) (C-0250, C-0247, C-0253).
+- ZieZo: basis tot 75%, aanvullend maximaal 50% van het gemiddeld gecontracteerd tarief; voor een zitting psychosomatische fysiotherapie (1750) is dat maximaal € 40,47 (basis) of € 26,98 (aanvullend) (C-0250, C-0247, C-0253, C-0561).
 - VGZ: basis tot 70% (Basis Keuze) of 80% (Ruime Keuze) van het gewogen gemiddeld gecontracteerd tarief; aanvullend een maximum per zitting, voor psychosomatische fysiotherapie € 22,00 (C-0068, C-0069, C-0442, C-0443).
 - CZ: basis 75% (Zorg-op-maat), 70% (Zorgbewust) of 100% tot het marktconform tarief (Zorgvariatie), met toestemming van CZ (Zorg-op-maat, Zorgvariatie); aanvullend CZ Basis 50%, met schriftelijke toestemming alleen als CZ bij die zorg zegt dat het nodig is (C-0487, C-0491, C-0492, C-0486, C-0490, C-0496, C-0532).
 - CZdirect: basis 65%, met toestemming; aanvullend Fysio 6 50%, met schriftelijke toestemming alleen als dat bij die zorg staat (C-0529, C-0528, C-0521, C-0533).
@@ -32,10 +32,10 @@ Bij CZ en CZdirect heb je in de basisverzekering vooraf toestemming nodig (C-048
 Kijk in je eigen polis wat je terugkrijgt, of vraag het je verzekeraar.
 
 ### Onzeker of tegenstrijdig
-- VGZ: de aanvullende voorwaarden zeggen dat je bij een zorgverlener zonder contract zelf toestemming aanvraagt, maar het fysiotherapie-artikel noemt geen toestemming. Of het voor fysiotherapie geldt, kan VGZ zeggen (C-0439).
+- VGZ: art. 1.7 zegt dat je bij een zorgverlener zonder contract zelf toestemming aanvraagt, maar niet voor welke zorg; dat staat volgens art. 1.7 in het zorgartikel, en het fysiotherapie-artikel (art. 10) noemt geen toestemming. Of het voor fysiotherapie geldt, kan VGZ zeggen (C-0439, C-0550, C-0552, OV-19).
 - Zilveren Kruis: een ongedateerde forumpost noemt een verklaring van een arts bij een niet-gecontracteerde therapeut; de voorwaarden 2027 stellen die eis niet (C-0051, C-0228, OV-04).
 - De bedragen van het DSW Overzicht Tarieven Fysiotherapie 2027 zijn niet gevonden (C-0374).
-- Menzis Basis Voordelig (Aanvullend, Extra Aanvullend) en GarantVerzorgd: het artikel noemt 75% bij een therapeut zonder contract, maar zegt ook dat je recht hebt op de vergoeding als je therapeut een contract met Menzis heeft. Hoe dat samengaat, kan Menzis zeggen (C-0219, C-0220, C-0222, C-0223).
+- Menzis Basis Voordelig (Aanvullend, Extra Aanvullend) en GarantVerzorgd: het artikel geeft recht op vergoeding bij een therapeut met contract, en noemt in een *Let op*-blok 75% zonder contract. Of behandelingen zonder contract meetellen voor het maximum, zegt het artikel niet (C-0219, C-0220, C-0222, C-0223).
 - Of je bij andere verzekeraars eerst zelf betaalt, staat alleen bij Menzis ExtraVerzorgd 1 (C-0216).
 - Of een online sessie bij een praktijk zonder contract net zo wordt vergoed, is onbekend (OV-07).
 - Over het verdwijnen van de restitutiepolis is geen officiële bron gevonden (C-0378).
@@ -45,6 +45,7 @@ Kijk in je eigen polis wat je terugkrijgt, of vraag het je verzekeraar.
 ### Feiten
 - Zorgverzekeringswet art. 13 lid 1: ga je naar een andere dan een gecontracteerde aanbieder terwijl je polis dat vraagt, dan bepaalt de zorgverzekeraar je vergoeding (C-0375).
 - De praktijk moet je vóór de start actief vertellen of zij een contract heeft met jouw verzekeraar (C-0186, C-0187).
+- Heeft de praktijk geen contract met jouw verzekeraar, dan maakt zij een standaardprijslijst bekend (C-0180).
 - ZieZo 2026: voor een zitting psychosomatische fysiotherapie (1750) zonder contract maximaal € 39,18 (basis) of € 26,12 (aanvullend) (C-0056).
 
 ### Wat dit betekent voor de bezoeker

@@ -8,6 +8,7 @@ Wanneer de basisverzekering fysiotherapie betaalt voor volwassenen: de wettelijk
 - Het Besluit zorgverzekering (versie vanaf 1 juli 2026, art. 2.6) zegt: fysio- en oefentherapie in de basisverzekering omvat de behandeling van de aandoeningen in bijlage 1, binnen de termijn die daar staat; voor verzekerden van 18 jaar en ouder niet de eerste twintig behandelingen (C-0001).
 - Daarnaast omvat de basisverzekering voor 18-plussers enkele aparte zorgvormen: bekkenfysiotherapie bij urine-incontinentie (ten hoogste 9 behandelingen), gesuperviseerde oefentherapie bij etalagebenen (perifeer arterieel vaatlijden, stadium 2 Fontaine; ten hoogste 37 behandelingen in 12 maanden) en bij artrose van heup of knie (ten hoogste 12 behandelingen in 12 maanden) (C-0002, C-0003, C-0004).
 - De basisverzekering omvat ten hoogste één valpreventieve beweeginterventie per twaalf maanden voor mensen met een hoog valrisico (C-0005).
+- Voor 18-plussers omvat fysio- of oefentherapie ook langdurige gepersonaliseerde gesuperviseerde actieve oefentherapie bij reumatoïde artritis of axiale spondyloartritis, als de verzekerde ernstige functionele beperkingen heeft (Besluit, versie vanaf 1 juli 2026, art. 2.6 lid 8) (C-0557).
 - Bijlage 1 noemt onder meer CVA (beroerte), zonder maximale behandelduur (C-0012, C-0013).
 - Bijlage 1 noemt fracturen als ze conservatief worden behandeld, met een behandelduur van maximaal zes maanden na die behandeling (C-0014, C-0015).
 - Op 4 december 2026 was de versie vanaf 1 juli 2026 de nieuwste versie van het Besluit; er stond geen versie per 1 januari 2027 klaar (C-0309).
@@ -28,6 +29,7 @@ Op 4 december 2026 stond er geen nieuwe versie van het Besluit per 1 januari 202
 - OV-09 (wijziging per 1 januari 2027) staat nog open. Er is geen besluit gevonden dat de aanspraak per 1 januari 2027 wijzigt, maar een besluit kan nog verschijnen; een run na 1 januari 2027 moet het BWB-manifest opnieuw lezen (C-0028, C-0309, C-0023, OV-09).
 - Rijksoverheid en Zorginstituut leggen de regel van de eerste 20 behandelingen uit op ongedateerde pagina's; daarom zijn die uitleggen WEAK (C-0006, C-0007, C-0008, C-0396).
 - VGZ schrijft op een ongedateerde pagina dat de basisverzekering vanaf 18 jaar alleen fysiotherapie bij aandoeningen op de chronische lijst betaalt. Dat botst met de aparte zorgvormen in de wet; de voorwaarden 2027 van VGZ zijn leidend (C-0065, C-0002, C-0449).
+- Een gedateerde uitspraak van het Zorginstituut of de Rijksoverheid dat de basisverzekering fysiotherapie bij burn-out niet vergoedt, is niet gevonden. Rijksoverheid schrijft op een ongedateerde pagina dat fysiotherapie bij een aandoening die niet op de lijst staat, niet uit de basisverzekering wordt vergoed (C-0563, C-0567).
 - Een wettelijke verwijsplicht voor fysiotherapie is in art. 2.6 en bijlage 1 niet gevonden; per verzekeraar staat het in `verwijzing.md` (C-0011).
 - Van één claim uit het bronrapport is de inhoud onbekend (C-0010).
 

@@ -12,7 +12,7 @@ This repository holds checked facts about how care for stress and burn-out compl
 1. **Name the period.** Say which year or version the answer holds for ("in 2027", "sinds 1 januari 2026"). "Dit jaar" means the current calendar year.
 2. **Cite claim IDs** for every fact, e.g. (C-0049).
 3. **State only publishable claims as fact.** Publishable: CONFIRMED, read in the full text (or from the owner), valid for the year asked, and not past its recheck date. `export/publiceerbaar-<year>.json` lists exactly these claims, and the views state them outside their *Onzeker of tegenstrijdig* sections. Everything else is not a fact: if there is no publishable answer, say "onbekend" and name the open question (OV-xx, in `views/open-vragen.md`) or the NOT_FOUND claim that records the gap.
-4. **Never fill a gap from memory**, from general knowledge or from the practice's own site. The site is what this knowledge base checks, never a source for it.
+4. **Never fill a gap from memory**, from general knowledge or from the practice's own site. The site is what this knowledge base checks, never a source for it. Nor join claims into a conclusion none of them states ("dus …"): if the answer needs that step, say "onbekend" for that part.
 5. **Send individual cases to their polis and verzekeraar.** Give the general rule with its period and IDs, and tell the person to check their own polisvoorwaarden or ask their verzekeraar. Do not advise on one person's case.
 
 Write for visitors in Dutch, B1, jij-vorm. Keep a claim's conditions when you rephrase it: no broader, no surer, no newer than the claim. Before publishing a sentence about money, rights or procedures, check `views/niet-beweren.md`.

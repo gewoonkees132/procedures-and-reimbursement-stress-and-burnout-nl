@@ -28,6 +28,7 @@ Algemene regels van CZ:
 Apps en online coaching:
 - a.s.r. en Ik kies zelf van a.s.r.: ZorgBasis tot en met ZorgBest geven recht op maximaal 6 extra digitale afspraken fysiotherapie per kalenderjaar via de Zorg voor jezelf app; ZorgInstap op maximaal 6 digitale afspraken (C-0261, C-0544).
 - Die afspraken zijn een videogesprek met een fysiotherapeut van de app. Ze vervangen gewone fysiotherapie niet en komen bovenop de gewone behandelingen (C-0543).
+- a.s.r. Start, Extra en Uitgebreid, Optimaal, Doorgaan en VvAA van a.s.r.: maximaal 6 extra digitale afspraken fysiotherapie per kalenderjaar via de Zorg voor jezelf app (C-0553, C-0554, C-0555, C-0556).
 - Menzis vergoedt vanaf 18 jaar online coachingsgesprekken (mentale zorg, geen fysiotherapie): per kalenderjaar maximaal 4 (JongerenVerzorgd), 2 (ExtraVerzorgd 1), 4 (ExtraVerzorgd 2) of 6 (ExtraVerzorgd 3) (C-0224).
 
 ### Wat dit betekent voor de bezoeker
@@ -51,7 +52,7 @@ Video met je eigen therapeut noemt hierboven alleen Zorg en Zekerheid (C-0353). 
 ## 2026
 
 ### Feiten
-Voor 2026 heeft de kennisbank geen gecontroleerde feiten over fysiotherapie op afstand. De NZa-regels hierboven gelden vanaf 1 januari 2027.
+Voor 2026 heeft de kennisbank geen gecontroleerde feiten over fysiotherapie op afstand. De NZa-regels hierboven gelden vanaf 1 januari 2027; de NZa-beleidsregel voor 2026 is nog niet gelezen.
 
 ### Wat dit betekent voor de bezoeker
 Wil je dit jaar nog online behandeld worden, vraag dan je verzekeraar of dat wordt vergoed.

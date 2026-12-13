@@ -39,11 +39,11 @@ Kijk in je eigen polisvoorwaarden welk pakket je hebt en hoeveel behandelingen j
 
 ### Onzeker of tegenstrijdig
 - Of psychosomatische fysiotherapie binnen hetzelfde maximum valt: Salland en HollandZorg zeggen dat de vergoeding voor de therapieën samen geldt; bij de andere verzekeraars staat het in hetzelfde artikel, zonder apart maximum. Een ongedateerde pagina van Zilveren Kruis zegt dat de therapieën uit dezelfde vergoeding komen. Navragen bij de verzekeraar (C-0062, C-0440, C-0497).
-- Menzis Basis Voordelig en GarantVerzorgd: het artikel geeft recht op vergoeding als de therapeut een contract heeft, maar noemt ook 75% bij een therapeut zonder contract. Hoe die twee zich verhouden, kan Menzis zeggen (C-0219, C-0220, C-0222, C-0223).
+- Menzis Basis Voordelig en GarantVerzorgd: het artikel geeft recht op vergoeding bij een therapeut met contract, en noemt in een *Let op*-blok 75% zonder contract. Of behandelingen zonder contract meetellen voor het maximum, zegt het niet (C-0219, C-0220, C-0222, C-0223).
 - Psychosomatische fysiotherapie apart genoemd: bij DSW is dat alleen voor AV-Standaard vastgelegd, bij de andere a.s.r.-pakketten alleen voor Start tot en met Uitgebreid en Optimaal; voor de overige pakketten van die twee niet (C-0371, C-0266, C-0119).
 - Welke labels dezelfde voorwaarden hebben als hun verzekeraar, is niet gevonden (C-0064, C-0088, C-0100, C-0109, C-0117, C-0362, C-0470, OV-12).
 - Geen eigen risico in de aanvullende verzekering: bij a.s.r. staat het alleen op een ongedateerde pagina (C-0121). Voor Menzis 2027 staat het op de vergoedingenpagina (C-0216); de pagina die over 'AV Den Haag' zou gaan, noemt dat pakket niet (C-0098).
-- Of KNGF of NFP een gebruikelijk aantal behandelingen noemt, is niet vastgelegd; de claim dat er geen uitspraak is, viel bij de controle af omdat het beroepsprofiel wel iets over vergoeding zegt (C-0038).
+- Een gebruikelijk aantal vergoede behandelingen per jaar noemen KNGF, NFP en Kwaliteitshuis Fysiotherapie niet (C-0566). Het NFP-beroepsprofiel (2023) zegt alleen dat de regelingen meestal per jaar tot een maximum beperkt zijn (C-0565).
 - Of je voor de aanvullende verzekering een verwijzing nodig hebt, staat in `verwijzing.md` (OV-02, OV-03).
 
 ## 2026

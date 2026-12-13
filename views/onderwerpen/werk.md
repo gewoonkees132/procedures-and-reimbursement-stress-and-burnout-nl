@@ -46,9 +46,11 @@ Kom je er samen niet uit, dan kan een deskundigenoordeel van UWV helpen (C-0285)
 ### Feiten
 - Handboek Loonheffingen 2026: verplichte arbovoorzieningen zijn gericht vrijgesteld en gaan niet ten koste van de vrije ruimte (C-0295).
 - Vergoedt de werkgever kosten van ziekte zonder dat de werknemer daar recht op heeft, dan zijn die vergoedingen loon (C-0297).
+- BW 7:629 lid 1 (versie vanaf 9 december 2026): bij ziekte 104 weken recht op 70% van het loon, voor zover dat niet hoger is dan het maximumdagloon, en de eerste 52 weken ten minste het minimumloon (C-0286, C-0287).
+- UWV (Werkwijzer Poortwachter, 2022): de werkgever draagt de kosten van re-integratie en mag rekening houden met vergoedingen uit verzekeringen; hij mag geen aanvullende verzekering eisen (C-0150, C-0278, C-0279).
 
 ### Wat dit betekent voor de bezoeker
-Betaalt je werkgever in 2026 je behandeling, dan hangt de belasting daarover af van de vraag of het een verplichte arbovoorziening is (C-0295, C-0297). Dat regelt je werkgever. De regels over loondoorbetaling en re-integratie staan bij 2027.
+Betaalt je werkgever in 2026 je behandeling, dan hangt de belasting daarover af van de vraag of het een verplichte arbovoorziening is (C-0295, C-0297). Dat regelt je werkgever. Wat je werkgever bij ziekte betaalt, staat hierboven en bij 2027 (C-0286, C-0150).
 
 ### Onzeker of tegenstrijdig
 - Het Handboek Loonheffingen 2027 was op 12 december 2026 nog niet verschenen; of deze regels in 2027 gelijk blijven, is onbekend (C-0295).
