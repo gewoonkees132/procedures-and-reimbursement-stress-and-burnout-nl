@@ -2,6 +2,12 @@
 
 Newest first. Every line names its phase (build) or its trigger (scheduled run). Failed checks are logged here too.
 
+## 2026-12-20 — session (no run)
+
+- Site check of psychosomatischefysio.nl/tarieven-and-vergoeding-psychosomatische-fysiotherapie (S-032) against the knowledge base, with the insurers' own 2027 lists read in full in `.work/`. No claim, source, view or practice fact changed: the findings are leads for the next run.
+- Queue: Q-091 to Q-098 added under *Pending work* (2027 maxima for 1750 from Stad Holland, Zorg en Zekerheid, Achmea labels, NN, OHRA and DSW, where C-0374 is now found; basis amounts per polis; Menzis and a.s.r. publish no aanvullend euro maximum; VinkVink has no aanvullende fysiotherapie; art. 2.6 lid 6 COPD and lid 9 under-18s have no claim; prestatiecodes). Q-099 added under *Proposals for the owner* (practice facts on the page as leads for OV-17).
+- No injection lines: no downloaded text addressed its reader.
+
 ## 2026-12-13 — run
 
 - Trigger 1 (S-044, S-045 changed): C-0065 and C-0452 re-read, still WEAK (VGZ page undated); C-0066 re-read, still CONFIRMED. The content did not change: both pages end in a line that changes on every fetch (Q-080).
